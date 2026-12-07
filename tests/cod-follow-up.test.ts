@@ -34,10 +34,10 @@ test("follow-up advances include exact price boundaries and ignore model", () =>
 });
 
 test("a manual override wins for a single product and one advance covers mixed carts", () => {
-  assert.equal(codAdvanceOverride(0), 0);
+  assert.equal(codAdvanceOverride(0), undefined);
   assert.equal(codAdvanceOverride("199"), undefined);
   assert.equal(codAdvanceOverride(-100), undefined);
-  assert.equal(followUpAdvanceForOrder(379900, [0]), 0);
+  assert.equal(followUpAdvanceForOrder(379900, [0]), 19900);
   assert.equal(followUpAdvanceForOrder(379900, [15000]), 15000);
   assert.equal(followUpAdvanceForOrder(379900, [600000]), 379900);
   assert.equal(followUpAdvanceForOrder(1400000, [19900, undefined]), 49900);

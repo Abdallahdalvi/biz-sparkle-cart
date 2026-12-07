@@ -45,9 +45,9 @@ export const Route = createFileRoute("/legal/terms")({
       <p>
         Cash on Delivery is available where supported by the assigned courier. Confirm a COD order
         with ₹0 at checkout. The COD fee is disclosed before you order and included in the order
-        total. Pay the fee after confirmation and the remaining balance on delivery. Online payments
-        are processed by the provider identified at checkout. We do not store card or banking
-        credentials.
+        total. Pay the fee after confirmation and before dispatch, then pay the remaining balance on
+        delivery. Online payments are processed by the provider identified at checkout. We do not
+        store card or banking credentials.
       </p>
       <h2>5. Shipping, Returns, Refunds, Cancellation</h2>
       <p>

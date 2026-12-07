@@ -89,14 +89,14 @@ function AdvanceOverrideField({ amount }: { amount?: number }) {
       <input
         name="cod_advance_override"
         type="number"
-        min="0"
+        min="0.01"
         step="0.01"
         defaultValue={amount === undefined ? "" : amount / 100}
         placeholder="Automatic"
         className="w-full border border-outline-variant/40 px-3 py-2 text-sm"
       />
       <span className="mt-1 block text-xs text-on-surface-variant">
-        Leave blank for the automatic fee or enter 0 to waive it.
+        Leave blank to use the automatic COD fee.
       </span>
     </label>
   );

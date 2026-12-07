@@ -10,7 +10,7 @@ const productMetadataInput = z
     (metadata) =>
       metadata?.cod_advance_override_paise === undefined ||
       codAdvanceOverride(metadata.cod_advance_override_paise) !== undefined,
-    "COD advance must be a non-negative amount in paise",
+    "Enter a positive COD fee or leave it blank for the automatic fee",
   );
 
 export const getAdminProductSourceLabels = createServerFn({ method: "POST" })

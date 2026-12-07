@@ -144,7 +144,7 @@ export const STORE_TRUST_FAQS: StorefrontCms["faqs"] = [
   {
     question: "Is Cash on Delivery available?",
     answer:
-      "Confirm your COD order with ₹0 at checkout. The COD fee is shown separately and included in your order total. Pay the fee after confirmation and the remaining balance on delivery.",
+      "Confirm your COD order with ₹0 at checkout. The COD fee is shown separately and included in your order total. Pay the fee after confirmation and before dispatch, then pay the remaining balance on delivery.",
   },
   {
     question: "Are online payments secure?",

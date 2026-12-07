@@ -509,7 +509,7 @@ function ProductDetails({
                     </strong>{" "}
                     Includes a{" "}
                     {formatINR(product.followUpCodAdvancePaise || product.codAdvancePaise)} COD fee
-                    paid after order confirmation.
+                    due before dispatch. We’ll share payment instructions after order confirmation.
                   </span>
                 ) : (
                   <span>Cash on Delivery available. Pay ₹0 at checkout.</span>

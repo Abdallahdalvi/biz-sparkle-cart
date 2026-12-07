@@ -6,7 +6,7 @@ export function followUpAdvanceForPrice(pricePaise: number) {
 }
 
 export function codAdvanceOverride(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 export function followUpAdvanceForOrder(
@@ -15,11 +15,8 @@ export function followUpAdvanceForOrder(
 ) {
   const automatic = followUpAdvanceForPrice(totalPaise);
   if (!automatic || !overrides.length) return automatic;
-  const usesAutomatic = overrides.some((value) => value === undefined);
-  return Math.min(
-    totalPaise,
-    Math.max(usesAutomatic ? automatic : 0, ...overrides.map((value) => value ?? 0)),
-  );
+  const highestFee = Math.max(...overrides.map((value) => codAdvanceOverride(value) ?? automatic));
+  return Math.min(totalPaise, highestFee);
 }
 
 export function isFollowUpCod(metadata: Record<string, unknown> | null | undefined) {
