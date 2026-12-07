@@ -60,6 +60,29 @@ const order = {
   shiprocket_shipment_id: null,
 };
 
+test("a ₹900 COD fee makes the ₹19,000 handset ₹19,900 and is never added to prepaid", () => {
+  const input = {
+    merchandisePaise: 1_900_000,
+    prepaidDiscountPaise: 0,
+    codAdvancePaise: 0,
+    codFeePaise: 90_000,
+    hasGiftCard: false,
+  };
+  const cod = calculateGiftOrderAmounts({ ...input, payMode: "cod" });
+  assert.equal(cod.totalPaise, 1_990_000);
+  assert.equal(cod.paymentAmountPaise, 0);
+  const paid = recordedFollowUpAdvance(
+    { ...order, total_paise: cod.totalPaise, cod_advance_paise: cod.codFeePaise },
+    "FEE-123",
+    "admin-1",
+    "2026-12-07T12:00:00Z",
+  );
+  assert.equal(paid.cod_collectable_paise, 1_900_000);
+  const prepaid = calculateGiftOrderAmounts({ ...input, payMode: "prepaid" });
+  assert.equal(prepaid.totalPaise, 1_900_000);
+  assert.equal(prepaid.codFeePaise, 0);
+});
+
 test("COD confirms at zero and only recorded advance reduces courier balance", () => {
   const checkout = calculateGiftOrderAmounts({
     merchandisePaise: order.total_paise,

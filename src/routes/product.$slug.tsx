@@ -480,6 +480,11 @@ function ProductDetails({
                 <span className="text-3xl font-bold text-primary">
                   {formatINR(product.pricePaise)}
                 </span>
+                {product.fixedPrepaidPrice && (
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    Prepaid price
+                  </span>
+                )}
                 {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (
                   <span className="text-xs font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
                     SAVE{" "}
@@ -495,10 +500,16 @@ function ProductDetails({
                 <span className="material-symbols-outlined text-base">payments</span>
                 {product.followUpCodAdvancePaise || product.codAdvancePaise ? (
                   <span>
-                    COD requires a{" "}
-                    {formatINR(product.followUpCodAdvancePaise || product.codAdvancePaise)} advance.
-                    We’ll call within 1 hour to confirm your COD order and share a QR code for
-                    payment. Deducted from your total.
+                    <strong>
+                      {formatINR(
+                        product.pricePaise +
+                          (product.followUpCodAdvancePaise || product.codAdvancePaise),
+                      )}{" "}
+                      with COD.
+                    </strong>{" "}
+                    Includes a{" "}
+                    {formatINR(product.followUpCodAdvancePaise || product.codAdvancePaise)} COD fee
+                    paid after order confirmation.
                   </span>
                 ) : (
                   <span>Cash on Delivery available. Pay ₹0 at checkout.</span>

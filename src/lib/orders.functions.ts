@@ -206,6 +206,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
 
     // Securely fetch prices and details for each item
     let subtotalPaise = 0;
+    let prepaidDiscountEligiblePaise = 0;
     const codAdvancePaise = 0;
     const advanceOverrides: Array<number | undefined> = [];
     const orderItemsToInsert: Array<{
@@ -264,6 +265,9 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
 
       subtotalPaise += unitPricePaise * item.qty;
+      if (prod.metadata?.fixed_prepaid_price !== true) {
+        prepaidDiscountEligiblePaise += unitPricePaise * item.qty;
+      }
       advanceOverrides.push(codAdvanceOverride(prod.metadata?.cod_advance_override_paise));
       // Determine image url
       let imageUrl = "";
@@ -296,9 +300,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
 
     let prepaidDiscountPaise = 0;
     if (prepaidDiscountType === "flat") {
-      prepaidDiscountPaise = prepaidDiscountAmount * 100;
+      prepaidDiscountPaise = Math.min(prepaidDiscountEligiblePaise, prepaidDiscountAmount * 100);
     } else if (prepaidDiscountType === "percent") {
-      prepaidDiscountPaise = Math.round((subtotalPaise * prepaidDiscountAmount) / 100);
+      prepaidDiscountPaise = Math.round(
+        (prepaidDiscountEligiblePaise * prepaidDiscountAmount) / 100,
+      );
     }
     prepaidDiscountPaise = checkoutDiscount(
       data.payMode,
@@ -315,17 +321,23 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       );
     }
 
+    const followUpAdvancePaise =
+      data.payMode === "cod"
+        ? followUpAdvanceForOrder(
+            subtotalPaise + (data.giftCard ? GIFT_CARD_PRICE_PAISE : 0),
+            advanceOverrides,
+          )
+        : 0;
     const amounts = calculateGiftOrderAmounts({
       merchandisePaise: subtotalPaise,
       prepaidDiscountPaise,
       codAdvancePaise,
+      codFeePaise: followUpAdvancePaise,
       payMode: data.payMode,
       hasGiftCard: Boolean(data.giftCard),
     });
     subtotalPaise = amounts.subtotalPaise;
     const effectiveTotal = amounts.totalPaise;
-    // One advance for the complete order, regardless of phone count or variants.
-    const followUpAdvancePaise = followUpAdvanceForOrder(effectiveTotal, advanceOverrides);
     const paymentAmountPaise = amounts.paymentAmountPaise;
     if (data.giftCard)
       orderItemsToInsert.push({
@@ -349,7 +361,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         shipping_address: {
           ...data.shippingAddress,
           ...(data.payMode === "cod" && followUpAdvancePaise > 0
-            ? { cod_advance_collection: "after_confirmation" }
+            ? { cod_advance_collection: "after_confirmation", cod_fee_paise: amounts.codFeePaise }
             : {}),
           ...(couponRecord
             ? { coupon: { code: couponRecord.coupon.code, discount_paise: amounts.discountPaise } }

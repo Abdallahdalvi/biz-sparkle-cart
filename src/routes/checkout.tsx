@@ -46,7 +46,10 @@ export const Route = createFileRoute("/checkout")({
         codAdvanceOverridePaise === undefined ? [] : [[slug, codAdvanceOverridePaise]],
       ),
     );
-    return { cms, capabilities, estimates, advanceOverrides };
+    const fixedPrepaidSlugs = products
+      .filter(({ fixedPrepaidPrice }) => fixedPrepaidPrice)
+      .map(({ slug }) => slug);
+    return { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs };
   },
   head: () => ({
     meta: [
@@ -71,7 +74,8 @@ function readBrowserCookie(name: string) {
 }
 
 function Checkout() {
-  const { cms, capabilities, estimates, advanceOverrides } = Route.useLoaderData();
+  const { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs } =
+    Route.useLoaderData();
   const search = Route.useSearch();
   const items = useCart((s) => s.items);
   const total = useCart((s) => s.totalPaise());
@@ -192,10 +196,19 @@ function Checkout() {
 
   // Calculate prepaid discount in paise
   let prepaidDiscountPaise = 0;
+  const prepaidDiscountEligiblePaise = items.reduce(
+    (sum, item) => sum + (fixedPrepaidSlugs.includes(item.slug) ? 0 : item.pricePaise * item.qty),
+    0,
+  );
   if (cms.prepaid_discount_type === "flat") {
-    prepaidDiscountPaise = cms.prepaid_discount_amount * 100;
+    prepaidDiscountPaise = Math.min(
+      prepaidDiscountEligiblePaise,
+      cms.prepaid_discount_amount * 100,
+    );
   } else if (cms.prepaid_discount_type === "percent") {
-    prepaidDiscountPaise = Math.round((total * cms.prepaid_discount_amount) / 100);
+    prepaidDiscountPaise = Math.round(
+      (prepaidDiscountEligiblePaise * cms.prepaid_discount_amount) / 100,
+    );
   }
   const activeCoupon =
     payMode === "prepaid" &&
@@ -210,18 +223,22 @@ function Checkout() {
   );
 
   const codAdvancePaise = 0;
+  const followUpAdvancePaise =
+    payMode === "cod"
+      ? followUpAdvanceForOrder(
+          total + (giftEnabled ? GIFT_CARD_PRICE_PAISE : 0),
+          items.map(({ slug }) => codAdvanceOverride(advanceOverrides[slug])),
+        )
+      : 0;
   const amounts = calculateGiftOrderAmounts({
     merchandisePaise: total,
     prepaidDiscountPaise,
     codAdvancePaise,
+    codFeePaise: followUpAdvancePaise,
     payMode,
     hasGiftCard: giftEnabled,
   });
   const effectiveTotal = amounts.totalPaise;
-  const followUpAdvancePaise = followUpAdvanceForOrder(
-    effectiveTotal,
-    items.map(({ slug }) => codAdvanceOverride(advanceOverrides[slug])),
-  );
 
   const paymentAmountPaise = payMode === "cod" ? codAdvancePaise : effectiveTotal;
   const deliveryEstimateItems = items
@@ -716,6 +733,12 @@ function Checkout() {
                 <span>{formatINR(paymentAmountPaise)}</span>
               </div>
             )}
+            {amounts.codFeePaise > 0 && (
+              <div className="flex justify-between text-sm">
+                <span>COD fee</span>
+                <span>{formatINR(amounts.codFeePaise)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-base border-t pt-3">
               <span className="font-bold">Order Total</span>
               <span className="font-bold">{formatINR(effectiveTotal)}</span>
@@ -725,6 +748,7 @@ function Checkout() {
               <CodAdvanceNotice
                 advancePaise={followUpAdvancePaise}
                 balancePaise={Math.max(0, effectiveTotal - followUpAdvancePaise)}
+                isCodFee
               />
             )}
             <button

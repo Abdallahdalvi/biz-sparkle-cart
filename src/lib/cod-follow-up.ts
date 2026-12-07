@@ -26,6 +26,11 @@ export function isFollowUpCod(metadata: Record<string, unknown> | null | undefin
   return metadata?.cod_advance_collection === "after_confirmation";
 }
 
+export function recordedCodFee(address: unknown) {
+  const fee = (address as { cod_fee_paise?: unknown } | null)?.cod_fee_paise;
+  return codAdvanceOverride(fee) ?? 0;
+}
+
 export function outstandingCodAdvance(order: {
   notes?: string | null;
   cod_advance_paise: number;

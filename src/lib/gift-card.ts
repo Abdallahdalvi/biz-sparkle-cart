@@ -61,10 +61,11 @@ export function calculateGiftOrderAmounts(input: {
   merchandisePaise: number;
   prepaidDiscountPaise: number;
   codAdvancePaise: number;
+  codFeePaise?: number;
   payMode: "cod" | "prepaid";
   hasGiftCard: boolean;
 }) {
-  for (const value of [input.merchandisePaise, input.codAdvancePaise]) {
+  for (const value of [input.merchandisePaise, input.codAdvancePaise, input.codFeePaise ?? 0]) {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid order amount");
   }
   if (!Number.isFinite(input.prepaidDiscountPaise)) throw new Error("Invalid prepaid discount");
@@ -74,13 +75,15 @@ export function calculateGiftOrderAmounts(input: {
       ? Math.min(input.merchandisePaise, Math.max(0, Math.round(input.prepaidDiscountPaise)))
       : 0;
   const subtotalPaise = input.merchandisePaise + giftFeePaise;
-  const totalPaise = subtotalPaise - discountPaise;
+  const codFeePaise = input.payMode === "cod" ? (input.codFeePaise ?? 0) : 0;
+  const totalPaise = subtotalPaise - discountPaise + codFeePaise;
   const advancePaise = input.payMode === "cod" ? Math.min(input.codAdvancePaise, totalPaise) : 0;
   return {
     giftFeePaise,
     subtotalPaise,
     totalPaise,
     discountPaise,
+    codFeePaise,
     advancePaise,
     codCollectablePaise: input.payMode === "cod" ? totalPaise - advancePaise : 0,
     paymentAmountPaise: input.payMode === "cod" ? advancePaise : totalPaise,

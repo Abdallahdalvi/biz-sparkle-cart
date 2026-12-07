@@ -1,4 +1,5 @@
 import { CodAdvanceNotice } from "@/components/CodAdvanceNotice";
+import { recordedCodFee } from "@/lib/cod-follow-up";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Facebook, Instagram, MessageCircle, Youtube } from "lucide-react";
@@ -194,6 +195,7 @@ function OrderThankYou() {
   const address = (confirmation.shippingAddress || {}) as Address;
   const isCod = confirmation.paymentMethod === "cod";
   const merchandiseSubtotal = confirmation.subtotalPaise;
+  const codFee = recordedCodFee(confirmation.shippingAddress);
   const pricingAdjustment = confirmation.totalPaise - (merchandiseSubtotal + confirmation.taxPaise);
   const estimatePending = /available after|awaiting/i.test(confirmation.tracking.estimatedDelivery);
   const completedCheckout = !["pending", "cancelled", "refunded"].includes(confirmation.status);
@@ -256,6 +258,7 @@ function OrderThankYou() {
                 <div className="mx-auto mt-5 max-w-2xl">
                   <CodAdvanceNotice
                     advancePaise={requiredAdvancePaise}
+                    isCodFee={codFee > 0}
                     balancePaise={Math.max(
                       0,
                       confirmation.codCollectablePaise - requiredAdvancePaise,
@@ -361,6 +364,7 @@ function OrderThankYou() {
                 <div className="ml-auto mt-4 max-w-sm space-y-2 border-t border-outline-variant/50 pt-4 text-sm">
                   <AmountRow label="Merchandise subtotal" value={formatINR(merchandiseSubtotal)} />
                   <AmountRow label="Customer shipping" value="Free" positive />
+                  {codFee > 0 && <AmountRow label="COD fee" value={formatINR(codFee)} />}
                   {confirmation.taxPaise > 0 && (
                     <AmountRow label="Tax" value={formatINR(confirmation.taxPaise)} />
                   )}

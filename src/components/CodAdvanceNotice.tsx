@@ -3,9 +3,11 @@ import { formatINR } from "@/lib/format";
 export function CodAdvanceNotice({
   advancePaise,
   balancePaise,
+  isCodFee,
 }: {
   advancePaise: number;
   balancePaise: number;
+  isCodFee?: boolean;
 }) {
   return (
     <section
@@ -15,10 +17,12 @@ export function CodAdvanceNotice({
       <p className="text-sm font-bold">COD advance</p>
       <p className="mt-1 text-3xl font-black leading-tight">{formatINR(advancePaise)}</p>
       <p className="mt-2 text-sm font-semibold leading-relaxed">
-        We’ll call within 1 hour to confirm your COD order and share a QR code for the advance.
+        {isCodFee
+          ? "Your COD fee is included in the order total and paid after confirmation. We’ll contact you with payment instructions."
+          : "We’ll call within 1 hour to confirm your COD order and share a QR code for the advance."}
       </p>
       <p className="mt-2 text-sm">
-        Deducted from your total. <strong>Balance on delivery: {formatINR(balancePaise)}</strong>
+        <strong>Balance on delivery: {formatINR(balancePaise)}</strong>
       </p>
     </section>
   );

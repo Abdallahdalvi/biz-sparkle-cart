@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 import { formatINR } from "@/lib/format";
 import { GiftCardSummary } from "@/components/GiftCardSummary";
+import { recordedCodFee } from "@/lib/cod-follow-up";
 
 interface OrderItemRow {
   name: string;
@@ -229,6 +230,12 @@ function Orders() {
                   <div className="flex justify-between text-on-surface-variant">
                     <span>Tax</span>
                     <span>{formatINR(o.tax_paise)}</span>
+                  </div>
+                )}
+                {recordedCodFee(o.shipping_address) > 0 && (
+                  <div className="flex justify-between">
+                    <span>COD fee</span>
+                    <span>{formatINR(recordedCodFee(o.shipping_address))}</span>
                   </div>
                 )}
                 {pricingAdjustment < 0 && (

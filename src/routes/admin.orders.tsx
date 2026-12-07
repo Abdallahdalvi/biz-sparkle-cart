@@ -1,5 +1,5 @@
 import { CodAdvanceReceipt } from "@/components/admin/CodAdvanceReceipt";
-import { outstandingCodAdvance } from "@/lib/cod-follow-up";
+import { outstandingCodAdvance, recordedCodFee } from "@/lib/cod-follow-up";
 import { createFileRoute } from "@tanstack/react-router";
 import React, { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -596,6 +596,7 @@ function AdminOrders() {
       (o.order_items ?? []).reduce((sum, item) => sum + item.unit_price_paise * item.qty, 0);
     const chargesBeforeAdjustment = merchandiseSubtotal + Number(o.tax_paise || 0);
     const pricingAdjustment = Number(o.total_paise) - chargesBeforeAdjustment;
+    const codFee = recordedCodFee(addr);
     const itemRows = (o.order_items ?? [])
       .map(
         (item) => `
@@ -671,6 +672,7 @@ function AdminOrders() {
             ${giftCardHtml(addr)}
             <div class="totals-row"><span>Merchandise subtotal</span><strong>${formatINR(merchandiseSubtotal)}</strong></div>
             ${Number(o.tax_paise || 0) > 0 ? `<div class="totals-row"><span>Tax</span><strong>${formatINR(o.tax_paise)}</strong></div>` : ""}
+            ${codFee > 0 ? `<div class="totals-row"><span>COD fee</span><strong>${formatINR(codFee)}</strong></div>` : ""}
             ${pricingAdjustment < 0 ? `<div class="totals-row discount"><span>Prepaid discount</span><strong>-${formatINR(Math.abs(pricingAdjustment))}</strong></div>` : ""}
             ${o.notes === "cod" && Number(o.advance_paid_paise) > 0 ? `<div class="totals-row discount"><span>COD advance paid</span><strong>-${formatINR(o.advance_paid_paise)}</strong></div>` : ""}
             <div class="totals-row final-total"><span>${o.notes === "cod" ? "REMAINING COD TO COURIER" : "FINAL PAYABLE TOTAL"}</span><span>${formatINR(o.notes === "cod" ? o.cod_collectable_paise : o.total_paise)}</span></div>

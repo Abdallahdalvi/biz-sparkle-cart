@@ -44,10 +44,10 @@ export const Route = createFileRoute("/legal/terms")({
       <h2>4. Payments</h2>
       <p>
         Cash on Delivery is available where supported by the assigned courier. Confirm a COD order
-        with ₹0 at checkout. We will contact you within 1 hour to arrange the advance, which is
-        deducted from the order total. Only the remaining balance is collected on delivery. Online
-        payments are processed by the provider identified at checkout. We do not store card or
-        banking credentials.
+        with ₹0 at checkout. The COD fee is disclosed before you order and included in the order
+        total. Pay the fee after confirmation and the remaining balance on delivery. Online payments
+        are processed by the provider identified at checkout. We do not store card or banking
+        credentials.
       </p>
       <h2>5. Shipping, Returns, Refunds, Cancellation</h2>
       <p>
