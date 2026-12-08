@@ -1,5 +1,5 @@
 import { CodAdvanceNotice } from "@/components/CodAdvanceNotice";
-import { codAdvanceOverride, followUpAdvanceForOrder } from "@/lib/cod-follow-up";
+import { codAdvanceOverride, codPaymentAmounts } from "@/lib/cod-follow-up";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { load as loadCashfree } from "@cashfreepayments/cashfree-js";
@@ -49,7 +49,12 @@ export const Route = createFileRoute("/checkout")({
     const fixedPrepaidSlugs = products
       .filter(({ fixedPrepaidPrice }) => fixedPrepaidPrice)
       .map(({ slug }) => slug);
-    return { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs };
+    const includedAdvances = Object.fromEntries(
+      products.flatMap(({ slug, includedCodAdvancePaise }) =>
+        includedCodAdvancePaise === undefined ? [] : [[slug, includedCodAdvancePaise]],
+      ),
+    );
+    return { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs, includedAdvances };
   },
   head: () => ({
     meta: [
@@ -74,7 +79,7 @@ function readBrowserCookie(name: string) {
 }
 
 function Checkout() {
-  const { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs } =
+  const { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs, includedAdvances } =
     Route.useLoaderData();
   const search = Route.useSearch();
   const items = useCart((s) => s.items);
@@ -196,8 +201,18 @@ function Checkout() {
 
   // Calculate prepaid discount in paise
   let prepaidDiscountPaise = 0;
+  const includedAdvancePaise = Math.max(
+    0,
+    ...items.map(({ slug, pricePaise }) =>
+      Math.min(pricePaise, codAdvanceOverride(includedAdvances[slug]) ?? 0),
+    ),
+  );
   const prepaidDiscountEligiblePaise = items.reduce(
-    (sum, item) => sum + (fixedPrepaidSlugs.includes(item.slug) ? 0 : item.pricePaise * item.qty),
+    (sum, item) =>
+      sum +
+      (fixedPrepaidSlugs.includes(item.slug) || codAdvanceOverride(includedAdvances[item.slug])
+        ? 0
+        : item.pricePaise * item.qty),
     0,
   );
   if (cms.prepaid_discount_type === "flat") {
@@ -219,22 +234,29 @@ function Checkout() {
   prepaidDiscountPaise = checkoutDiscount(
     payMode,
     prepaidDiscountPaise,
-    activeCoupon ? couponDiscountForMerchandise(activeCoupon.amountPaise, total) : undefined,
+    activeCoupon
+      ? couponDiscountForMerchandise(activeCoupon.amountPaise, total - includedAdvancePaise)
+      : undefined,
   );
+  if (payMode === "prepaid") prepaidDiscountPaise += includedAdvancePaise;
 
   const codAdvancePaise = 0;
-  const followUpAdvancePaise =
+  const cod =
     payMode === "cod"
-      ? followUpAdvanceForOrder(
+      ? codPaymentAmounts(
           total + (giftEnabled ? GIFT_CARD_PRICE_PAISE : 0),
-          items.map(({ slug }) => codAdvanceOverride(advanceOverrides[slug])),
+          items
+            .filter(({ slug }) => !codAdvanceOverride(includedAdvances[slug]))
+            .map(({ slug }) => codAdvanceOverride(advanceOverrides[slug])),
+          includedAdvancePaise,
         )
-      : 0;
+      : { advancePaise: 0, feePaise: 0 };
+  const followUpAdvancePaise = cod.advancePaise;
   const amounts = calculateGiftOrderAmounts({
     merchandisePaise: total,
     prepaidDiscountPaise,
     codAdvancePaise,
-    codFeePaise: followUpAdvancePaise,
+    codFeePaise: cod.feePaise,
     payMode,
     hasGiftCard: giftEnabled,
   });
@@ -558,6 +580,7 @@ function Checkout() {
                         Online payment (UPI / Cards / Net Banking)
                       </p>
                       {!activeCoupon &&
+                        prepaidDiscountEligiblePaise > 0 &&
                         cms.prepaid_discount_type !== "none" &&
                         cms.prepaid_discount_amount > 0 && (
                           <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">
@@ -570,7 +593,9 @@ function Checkout() {
                     <p className="text-[11px] text-on-surface-variant uppercase tracking-widest mt-1">
                       {activeCoupon
                         ? "Your coupon replaces the prepaid discount"
-                        : cms.prepaid_discount_type === "none" || cms.prepaid_discount_amount === 0
+                        : prepaidDiscountEligiblePaise === 0 ||
+                            cms.prepaid_discount_type === "none" ||
+                            cms.prepaid_discount_amount === 0
                           ? "Secure online payment"
                           : `Instant ${cms.prepaid_discount_type === "flat" ? `₹${cms.prepaid_discount_amount}` : `${cms.prepaid_discount_amount}%`} Discount on Prepaid Orders`}
                     </p>
@@ -719,12 +744,18 @@ function Checkout() {
                 </details>
               </details>
             ) : null}
-            {payMode === "prepaid" && amounts.discountPaise > 0 && (
+            {payMode === "prepaid" && includedAdvancePaise > 0 && (
+              <div className="flex justify-between text-sm font-medium text-emerald-700">
+                <span>Prepaid price saving</span>
+                <span>-{formatINR(includedAdvancePaise)}</span>
+              </div>
+            )}
+            {payMode === "prepaid" && amounts.discountPaise > includedAdvancePaise && (
               <div className="flex justify-between text-sm text-emerald-700 font-medium">
                 <span>
                   {activeCoupon ? `Coupon (${activeCoupon.code})` : "Prepaid Instant Discount"}
                 </span>
-                <span>-{formatINR(amounts.discountPaise)}</span>
+                <span>-{formatINR(amounts.discountPaise - includedAdvancePaise)}</span>
               </div>
             )}
             {payMode === "cod" && (
@@ -748,7 +779,7 @@ function Checkout() {
               <CodAdvanceNotice
                 advancePaise={followUpAdvancePaise}
                 balancePaise={Math.max(0, effectiveTotal - followUpAdvancePaise)}
-                isCodFee
+                isCodFee={amounts.codFeePaise === followUpAdvancePaise}
               />
             )}
             <button

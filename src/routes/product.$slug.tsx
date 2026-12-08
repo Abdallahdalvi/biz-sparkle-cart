@@ -498,7 +498,16 @@ function ProductDetails({
               </div>
               <div className="mt-3 inline-flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
                 <span className="material-symbols-outlined text-base">payments</span>
-                {product.followUpCodAdvancePaise || product.codAdvancePaise ? (
+                {product.includedCodAdvancePaise ? (
+                  <span>
+                    <strong>{formatINR(product.pricePaise)} COD total.</strong> Pay{" "}
+                    {formatINR(product.includedCodAdvancePaise)} before dispatch and{" "}
+                    {formatINR(product.pricePaise - product.includedCodAdvancePaise)} on delivery.{" "}
+                    <strong>
+                      {formatINR(product.pricePaise - product.includedCodAdvancePaise)} prepaid.
+                    </strong>
+                  </span>
+                ) : product.followUpCodAdvancePaise || product.codAdvancePaise ? (
                   <span>
                     <strong>
                       {formatINR(

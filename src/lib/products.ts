@@ -24,6 +24,7 @@ export interface Product {
   followUpCodAdvancePaise?: number;
   codAdvanceOverridePaise?: number;
   fixedPrepaidPrice?: boolean;
+  includedCodAdvancePaise?: number;
   codAdvanceAfterConfirmation?: boolean;
   compareAtPaise?: number | null;
   badge?: string;
@@ -144,7 +145,7 @@ export const STORE_TRUST_FAQS: StorefrontCms["faqs"] = [
   {
     question: "Is Cash on Delivery available?",
     answer:
-      "Confirm your COD order with ₹0 at checkout. The COD fee is shown separately and included in your order total. Pay the fee after confirmation and before dispatch, then pay the remaining balance on delivery.",
+      "Confirm your COD order with ₹0 at checkout. Checkout shows your total and any applicable fee. Pay the required advance after confirmation and before dispatch, then pay the rest on delivery.",
   },
   {
     question: "Are online payments secure?",
@@ -439,9 +440,12 @@ export async function getAllProducts(): Promise<Product[]> {
       codAdvanceAfterConfirmation: true,
       codAdvanceOverridePaise: codAdvanceOverride(row.metadata?.cod_advance_override_paise),
       fixedPrepaidPrice: row.metadata?.fixed_prepaid_price === true,
-      followUpCodAdvancePaise: followUpAdvanceForOrder(row.price_paise, [
-        codAdvanceOverride(row.metadata?.cod_advance_override_paise),
-      ]),
+      includedCodAdvancePaise: codAdvanceOverride(row.metadata?.included_cod_advance_paise),
+      followUpCodAdvancePaise:
+        codAdvanceOverride(row.metadata?.included_cod_advance_paise) ??
+        followUpAdvanceForOrder(row.price_paise, [
+          codAdvanceOverride(row.metadata?.cod_advance_override_paise),
+        ]),
       compareAtPaise: row.compare_at_paise,
       badge: row.metadata?.badge || undefined,
       images: validatedProductImages(row.metadata?.images),

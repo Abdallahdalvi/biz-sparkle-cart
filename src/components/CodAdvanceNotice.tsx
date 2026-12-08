@@ -19,7 +19,7 @@ export function CodAdvanceNotice({
       <p className="mt-2 text-sm font-semibold leading-relaxed">
         {isCodFee
           ? "Pay the COD fee after order confirmation and before dispatch. The fee is included in your order total. We’ll contact you with payment instructions."
-          : "We’ll call within 1 hour to confirm your COD order and share a QR code for the advance."}
+          : "Pay the advance after confirmation and before dispatch. It counts toward your order total."}
       </p>
       <p className="mt-2 text-sm">
         <strong>Balance on delivery: {formatINR(balancePaise)}</strong>

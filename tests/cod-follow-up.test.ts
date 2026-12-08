@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   codAdvanceOverride,
+  codPaymentAmounts,
   followUpAdvanceForOrder,
   followUpAdvanceForPrice,
   recordedFollowUpAdvance,
@@ -59,6 +60,24 @@ const order = {
   cashfree_order_id: null,
   shiprocket_shipment_id: null,
 };
+
+test("an included ₹199 advance keeps COD at ₹3,499 and gives a ₹3,300 prepaid total", () => {
+  const cod = codPaymentAmounts(349900, [], 19900);
+  assert.deepEqual(cod, { feePaise: 0, advancePaise: 19900 });
+  const input = {
+    merchandisePaise: 349900,
+    codAdvancePaise: 0,
+    codFeePaise: cod.feePaise,
+    prepaidDiscountPaise: 19900,
+    hasGiftCard: false,
+  };
+  assert.equal(calculateGiftOrderAmounts({ ...input, payMode: "cod" }).totalPaise, 349900);
+  assert.equal(calculateGiftOrderAmounts({ ...input, payMode: "prepaid" }).totalPaise, 330000);
+  assert.deepEqual(codPaymentAmounts(800000, [undefined], 19900), {
+    feePaise: 29900,
+    advancePaise: 29900,
+  });
+});
 
 test("a ₹900 COD fee makes the ₹19,000 handset ₹19,900 and is never added to prepaid", () => {
   const input = {

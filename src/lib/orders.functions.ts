@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { codAdvanceOverride, followUpAdvanceForOrder } from "@/lib/cod-follow-up";
+import { codAdvanceOverride, codPaymentAmounts } from "@/lib/cod-follow-up";
 import { checkoutDiscount, couponDiscountForMerchandise, validateCoupon } from "@/lib/coupons";
 import {
   calculateGiftOrderAmounts,
@@ -207,6 +207,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     // Securely fetch prices and details for each item
     let subtotalPaise = 0;
     let prepaidDiscountEligiblePaise = 0;
+    let includedAdvancePaise = 0;
     const codAdvancePaise = 0;
     const advanceOverrides: Array<number | undefined> = [];
     const orderItemsToInsert: Array<{
@@ -265,10 +266,14 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
 
       subtotalPaise += unitPricePaise * item.qty;
-      if (prod.metadata?.fixed_prepaid_price !== true) {
+      const included = codAdvanceOverride(prod.metadata?.included_cod_advance_paise);
+      if (included) {
+        includedAdvancePaise = Math.max(includedAdvancePaise, Math.min(unitPricePaise, included));
+      } else if (prod.metadata?.fixed_prepaid_price !== true) {
         prepaidDiscountEligiblePaise += unitPricePaise * item.qty;
       }
-      advanceOverrides.push(codAdvanceOverride(prod.metadata?.cod_advance_override_paise));
+      if (!included)
+        advanceOverrides.push(codAdvanceOverride(prod.metadata?.cod_advance_override_paise));
       // Determine image url
       let imageUrl = "";
       if (prod.metadata?.images?.length > 0) {
@@ -310,9 +315,13 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       data.payMode,
       prepaidDiscountPaise,
       couponRecord
-        ? couponDiscountForMerchandise(couponRecord.coupon.amountPaise, subtotalPaise)
+        ? couponDiscountForMerchandise(
+            couponRecord.coupon.amountPaise,
+            subtotalPaise - includedAdvancePaise,
+          )
         : undefined,
     );
+    if (data.payMode === "prepaid") prepaidDiscountPaise += includedAdvancePaise;
 
     const paymentReady = onlinePaymentsConfigured();
     if (data.payMode === "prepaid" && !paymentReady) {
@@ -321,18 +330,20 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       );
     }
 
-    const followUpAdvancePaise =
+    const cod =
       data.payMode === "cod"
-        ? followUpAdvanceForOrder(
+        ? codPaymentAmounts(
             subtotalPaise + (data.giftCard ? GIFT_CARD_PRICE_PAISE : 0),
             advanceOverrides,
+            includedAdvancePaise,
           )
-        : 0;
+        : { advancePaise: 0, feePaise: 0 };
+    const followUpAdvancePaise = cod.advancePaise;
     const amounts = calculateGiftOrderAmounts({
       merchandisePaise: subtotalPaise,
       prepaidDiscountPaise,
       codAdvancePaise,
-      codFeePaise: followUpAdvancePaise,
+      codFeePaise: cod.feePaise,
       payMode: data.payMode,
       hasGiftCard: Boolean(data.giftCard),
     });
@@ -364,7 +375,12 @@ export const createSecureOrder = createServerFn({ method: "POST" })
             ? { cod_advance_collection: "after_confirmation", cod_fee_paise: amounts.codFeePaise }
             : {}),
           ...(couponRecord
-            ? { coupon: { code: couponRecord.coupon.code, discount_paise: amounts.discountPaise } }
+            ? {
+                coupon: {
+                  code: couponRecord.coupon.code,
+                  discount_paise: Math.max(0, amounts.discountPaise - includedAdvancePaise),
+                },
+              }
             : {}),
           ...(data.giftCard
             ? {
