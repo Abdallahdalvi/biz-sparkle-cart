@@ -564,7 +564,13 @@ function ProductDetails({
             )}
 
             <div className="flex items-center gap-4">
-              <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">
+              <p
+                className={
+                  availableStock > 0
+                    ? "in-stock-badge text-xs"
+                    : "text-xs text-on-surface-variant uppercase tracking-widest font-bold"
+                }
+              >
                 {availableStock > 0 ? "In stock" : "Out of stock"}
               </p>
             </div>

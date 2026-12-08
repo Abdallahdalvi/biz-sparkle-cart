@@ -226,9 +226,7 @@ function ComparePage() {
                     >
                       {p ? (
                         p.stock > 0 ? (
-                          <span className="text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
-                            In stock
-                          </span>
+                          <span className="in-stock-badge">In stock</span>
                         ) : (
                           <span className="text-amber-700 bg-amber-50 px-2.5 py-1 rounded border border-amber-200">
                             Priority Waitlist Open
