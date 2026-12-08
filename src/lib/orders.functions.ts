@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { codAdvanceOverride, codPaymentAmounts } from "@/lib/cod-follow-up";
+import {
+  INVENTORY_MODE_SETTINGS_ID,
+  MAX_ORDER_ITEM_QUANTITY,
+  stockTrackingDisabled,
+} from "@/lib/inventory";
 import { checkoutDiscount, couponDiscountForMerchandise, validateCoupon } from "@/lib/coupons";
 import {
   calculateGiftOrderAmounts,
@@ -41,7 +46,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
             z.object({
               slug: z.string().trim().min(1).max(160),
               variantId: z.string().uuid().optional(),
-              qty: z.number().int().min(1).max(10),
+              qty: z.number().int().min(1).max(MAX_ORDER_ITEM_QUANTITY),
             }),
           )
           .min(1)
@@ -124,7 +129,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       const key = `${item.slug}:${item.variantId ?? ""}`;
       const existing = normalizedItems.get(key);
       const qty = (existing?.qty ?? 0) + item.qty;
-      if (qty > 10) throw new Error("A maximum of 10 units of one item can be ordered at once.");
+      if (qty > MAX_ORDER_ITEM_QUANTITY) {
+        throw new Error(
+          `A maximum of ${MAX_ORDER_ITEM_QUANTITY} units of one item can be ordered at once.`,
+        );
+      }
       normalizedItems.set(key, { ...item, qty });
     }
 
@@ -204,6 +213,16 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
     }
 
+    const { data: settings, error: settingsError } = await supabaseAdmin
+      .from("store_settings")
+      .select("id, metadata")
+      .in("id", ["hero_banners", INVENTORY_MODE_SETTINGS_ID]);
+    if (settingsError) throw new Error("Unable to check store settings. Please try again.");
+    const cmsMeta = settings.find((row) => row.id === "hero_banners")?.metadata || {};
+    const untracked = stockTrackingDisabled(
+      settings.find((row) => row.id === INVENTORY_MODE_SETTINGS_ID)?.metadata,
+    );
+
     // Securely fetch prices and details for each item
     let subtotalPaise = 0;
     let prepaidDiscountEligiblePaise = 0;
@@ -232,7 +251,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       const requestedProductQty = [...normalizedItems.values()]
         .filter((entry) => entry.slug === item.slug)
         .reduce((sum, entry) => sum + entry.qty, 0);
-      if (Number(prod.stock) < requestedProductQty)
+      if (!untracked && Number(prod.stock) < requestedProductQty)
         throw new Error(`Only ${prod.stock} unit(s) of ${prod.name} are available.`);
 
       let unitPricePaise = prod.price_paise;
@@ -256,7 +275,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
           .single();
         if (vErr || !vData || vData.product_id !== prod.id)
           throw new Error(`Invalid variant for ${prod.name}.`);
-        if (Number(vData.stock) < item.qty)
+        if (!untracked && Number(vData.stock) < item.qty)
           throw new Error(
             `Only ${vData.stock} unit(s) of ${prod.name} (${vData.label}) are available.`,
           );
@@ -293,13 +312,6 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     }
 
     // Securely calculate prepaid discounts. COD advances are arranged after confirmation.
-    const { data: settings } = await supabaseAdmin
-      .from("store_settings")
-      .select("metadata")
-      .eq("id", "hero_banners")
-      .single();
-
-    const cmsMeta = settings?.metadata || {};
     const prepaidDiscountType = cmsMeta.prepaid_discount_type || "none";
     const prepaidDiscountAmount = cmsMeta.prepaid_discount_amount || 0;
 
@@ -371,6 +383,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         phone: data.phone,
         shipping_address: {
           ...data.shippingAddress,
+          ...(untracked ? { stock_tracking_disabled: true } : {}),
           ...(data.payMode === "cod" && followUpAdvancePaise > 0
             ? { cod_advance_collection: "after_confirmation", cod_fee_paise: amounts.codFeePaise }
             : {}),
@@ -449,22 +462,24 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     }
 
     if (paymentAmountPaise === 0) {
-      // No online amount is due. Reserve stock now; Shiprocket creation waits for courier choice.
-      for (const item of orderItemsToInsert) {
-        if (!item.product_id) continue; // Gift cards are not phone inventory.
-        const { error: stockError } = await supabaseAdmin.rpc("decrement_stock", {
-          p_product_id: item.product_id,
-          p_variant_id: item.variant_id,
-          p_qty: item.qty,
-        });
-        if (stockError) throw new Error(`Stock update failed: ${stockError.message}`);
-      }
-      const { error: reservationError } = await supabaseAdmin
-        .from("orders")
-        .update({ stock_decremented_at: new Date().toISOString() })
-        .eq("id", order.id);
-      if (reservationError) {
-        throw new Error(`Stock reservation audit failed: ${reservationError.message}`);
+      if (!untracked) {
+        // No online amount is due. Reserve stock now; Shiprocket creation waits for courier choice.
+        for (const item of orderItemsToInsert) {
+          if (!item.product_id) continue; // Gift cards are not phone inventory.
+          const { error: stockError } = await supabaseAdmin.rpc("decrement_stock", {
+            p_product_id: item.product_id,
+            p_variant_id: item.variant_id,
+            p_qty: item.qty,
+          });
+          if (stockError) throw new Error(`Stock update failed: ${stockError.message}`);
+        }
+        const { error: reservationError } = await supabaseAdmin
+          .from("orders")
+          .update({ stock_decremented_at: new Date().toISOString() })
+          .eq("id", order.id);
+        if (reservationError) {
+          throw new Error(`Stock reservation audit failed: ${reservationError.message}`);
+        }
       }
 
       void import("@/lib/order-notifications.server").then(({ notifyAdminAboutActionableOrder }) =>

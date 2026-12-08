@@ -334,7 +334,7 @@ export async function completeCashfreePaymentInternal(cashfreeOrderId: string, p
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: linkedOrder, error: linkedOrderError } = await supabaseAdmin
     .from("orders")
-    .select("id, notes, total_paise, cod_advance_paise")
+    .select("id, notes, total_paise, cod_advance_paise, shipping_address")
     .eq("cashfree_order_id", cashfreeOrderId)
     .maybeSingle();
   if (linkedOrderError) throw new Error(linkedOrderError.message);
@@ -388,27 +388,29 @@ export async function completeCashfreePaymentInternal(cashfreeOrderId: string, p
     };
   }
 
-  const { data: items, error: itemsError } = await supabaseAdmin
-    .from("order_items")
-    .select("qty, product_id, variant_id")
-    .eq("order_id", transitioned.id);
-  if (itemsError) throw new Error(itemsError.message);
+  if (linkedOrder.shipping_address?.stock_tracking_disabled !== true) {
+    const { data: items, error: itemsError } = await supabaseAdmin
+      .from("order_items")
+      .select("qty, product_id, variant_id")
+      .eq("order_id", transitioned.id);
+    if (itemsError) throw new Error(itemsError.message);
 
-  for (const item of items ?? []) {
-    if (!item.product_id) continue; // Gift-card add-ons have no device stock.
-    const { error } = await supabaseAdmin.rpc("decrement_stock", {
-      p_product_id: item.product_id,
-      p_variant_id: item.variant_id,
-      p_qty: item.qty,
-    });
-    if (error) throw new Error(`Stock update failed: ${error.message}`);
-  }
-  const { error: reservationError } = await supabaseAdmin
-    .from("orders")
-    .update({ stock_decremented_at: new Date().toISOString() })
-    .eq("id", transitioned.id);
-  if (reservationError) {
-    throw new Error(`Stock reservation audit failed: ${reservationError.message}`);
+    for (const item of items ?? []) {
+      if (!item.product_id) continue; // Gift-card add-ons have no device stock.
+      const { error } = await supabaseAdmin.rpc("decrement_stock", {
+        p_product_id: item.product_id,
+        p_variant_id: item.variant_id,
+        p_qty: item.qty,
+      });
+      if (error) throw new Error(`Stock update failed: ${error.message}`);
+    }
+    const { error: reservationError } = await supabaseAdmin
+      .from("orders")
+      .update({ stock_decremented_at: new Date().toISOString() })
+      .eq("id", transitioned.id);
+    if (reservationError) {
+      throw new Error(`Stock reservation audit failed: ${reservationError.message}`);
+    }
   }
 
   void import("@/lib/order-notifications.server").then(({ notifyAdminAboutActionableOrder }) =>

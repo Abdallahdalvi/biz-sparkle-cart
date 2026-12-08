@@ -149,7 +149,7 @@ function ComparePage() {
 
                 {currentProduct && (
                   <div className="pt-4 border-t border-outline-variant/30">
-                    {currentProduct.stock > 0 ? (
+                    {currentProduct.stock > 0 && !currentProduct.variants?.length ? (
                       <button
                         onClick={() => {
                           add(
@@ -174,8 +174,7 @@ function ComparePage() {
                         params={{ slug: currentProduct.slug }}
                         className="w-full bg-surface-container text-primary py-3.5 font-bold text-xs uppercase tracking-widest hover:bg-surface-container-high transition-colors shadow-sm flex items-center justify-center gap-2 block text-center"
                       >
-                        <span className="material-symbols-outlined text-base">hourglass_top</span>{" "}
-                        Join Waitlist
+                        {currentProduct.stock > 0 ? "Choose colour" : "Join waitlist"}
                       </Link>
                     )}
                   </div>
@@ -228,7 +227,7 @@ function ComparePage() {
                       {p ? (
                         p.stock > 0 ? (
                           <span className="text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
-                            In Stock ({p.stock} units)
+                            In stock
                           </span>
                         ) : (
                           <span className="text-amber-700 bg-amber-50 px-2.5 py-1 rounded border border-amber-200">

@@ -565,9 +565,7 @@ function ProductDetails({
 
             <div className="flex items-center gap-4">
               <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">
-                {availableStock > 0
-                  ? `${availableStock} in stock${chosenVariant ? ` · ${chosenVariant.label}` : ""}`
-                  : "Out of stock (Priority Waitlist Open)"}
+                {availableStock > 0 ? "In stock" : "Out of stock"}
               </p>
             </div>
 
@@ -672,7 +670,11 @@ function ProductDetails({
                         if (currentQty < availableStock) {
                           setQty(product.slug, currentQty + 1, variant);
                         } else {
-                          toast.error(`Only ${availableStock} units available in this colour`);
+                          toast.error(
+                            product.stockTrackingDisabled
+                              ? "Maximum quantity reached"
+                              : `Only ${availableStock} units available in this colour`,
+                          );
                         }
                       }}
                       className="px-6 py-3 font-bold text-lg hover:bg-white/10 transition-colors"
@@ -1055,7 +1057,11 @@ function ProductDetails({
                   if (currentQty < availableStock) {
                     setQty(product.slug, currentQty + 1, variant);
                   } else {
-                    toast.error(`Only ${availableStock} units available in this colour`);
+                    toast.error(
+                      product.stockTrackingDisabled
+                        ? "Maximum quantity reached"
+                        : `Only ${availableStock} units available in this colour`,
+                    );
                   }
                 }}
                 className="px-4 h-full font-bold text-base hover:bg-surface-container transition-colors flex items-center justify-center"

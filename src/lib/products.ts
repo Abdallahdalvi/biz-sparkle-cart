@@ -1,5 +1,6 @@
 import { codAdvanceOverride, followUpAdvanceForOrder } from "@/lib/cod-follow-up";
 import { LEGAL_BUSINESS_NAME } from "@/lib/business-identity";
+import { INVENTORY_MODE_SETTINGS_ID, stockTrackingDisabled } from "@/lib/inventory";
 import { supabase } from "@/integrations/supabase/client";
 import type { ProductEngagement } from "@/lib/product-ranking";
 import { inferProductBrand } from "@/lib/product-brand";
@@ -35,6 +36,7 @@ export interface Product {
   variants?: { id: string; label: string; stock?: number }[];
   faqs?: { question: string; answer: string }[];
   stock: number;
+  stockTrackingDisabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
   engagement?: ProductEngagement;
@@ -397,13 +399,18 @@ export const PRODUCTS: Product[] = [];
 
 export async function getAllProducts(): Promise<Product[]> {
   try {
-    const [{ data, error }, engagementResult] = await Promise.all([
+    const [{ data, error }, engagementResult, stockSettings] = await Promise.all([
       supabase
         .from("products")
         .select("*, categories(slug), product_variants(id, label, price_delta_paise, stock)")
         .eq("is_active", true)
         .order("created_at", { ascending: false }),
       Promise.resolve(supabase.rpc("get_product_engagement")).catch(() => ({ data: null })),
+      supabase
+        .from("store_settings")
+        .select("metadata")
+        .eq("id", INVENTORY_MODE_SETTINGS_ID)
+        .maybeSingle(),
     ]);
 
     if (error || !data || data.length === 0) {
@@ -420,6 +427,7 @@ export async function getAllProducts(): Promise<Product[]> {
         },
       ]),
     );
+    const untracked = stockTrackingDisabled(stockSettings.data?.metadata);
     const dbProducts: Product[] = data.map((row) => ({
       id: row.id,
       slug: row.slug,
@@ -465,7 +473,7 @@ export async function getAllProducts(): Promise<Product[]> {
         ? row.product_variants.map((variant: { id: string; label: string; stock: number }) => ({
             id: variant.id,
             label: variant.label,
-            stock: variant.stock,
+            stock: untracked ? undefined : variant.stock,
           }))
         : undefined,
       faqs: Array.isArray(row.metadata?.faqs)
@@ -474,7 +482,8 @@ export async function getAllProducts(): Promise<Product[]> {
               typeof faq?.question === "string" && typeof faq.answer === "string",
           )
         : [],
-      stock: row.stock,
+      stock: untracked ? 1 : row.stock,
+      stockTrackingDisabled: untracked,
       heroSlot: row.metadata?.hero_slot ? Number(row.metadata.hero_slot) : undefined,
       formFactor: row.metadata?.form_factor || row.metadata?.formFactor || undefined,
       deliveryEstimate:

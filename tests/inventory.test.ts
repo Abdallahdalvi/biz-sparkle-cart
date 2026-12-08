@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inventoryTotal, resolveVariantId, selectedStock } from "../src/lib/inventory.ts";
+import {
+  inventoryTotal,
+  resolveVariantId,
+  selectedStock,
+  stockTrackingDisabled,
+  MAX_ORDER_ITEM_QUANTITY,
+} from "../src/lib/inventory.ts";
 const variants = [
   { id: "black", label: "Black", stock: 10 },
   { id: "white", label: "White", stock: 1 },
@@ -34,6 +40,16 @@ test("zero white stock cannot borrow available black stock", () => {
 test("standalone products keep independent product stock", () => {
   assert.equal(inventoryTotal([], 3), 3);
   assert.equal(selectedStock({ stock: 3 }), 3);
+});
+
+test("untracked products and valid colours can be ordered at zero recorded stock", () => {
+  assert.equal(stockTrackingDisabled({ stock_tracking_disabled: true }), true);
+  assert.equal(stockTrackingDisabled({ stock_tracking_disabled: "true" }), false);
+  const product = { stock: 0, stockTrackingDisabled: true };
+  const colours = { ...product, variants: [{ id: "red", label: "Red", stock: 0 }] };
+  assert.equal(selectedStock(product), MAX_ORDER_ITEM_QUANTITY);
+  assert.equal(selectedStock(colours, "red"), MAX_ORDER_ITEM_QUANTITY);
+  assert.equal(selectedStock(colours, "wrong-colour"), 0);
 });
 test("selected quantity is capped by product stock and independent of colour order", () => {
   assert.equal(selectedStock({ stock: 2, variants: [...variants].reverse() }, "black"), 2);

@@ -1,4 +1,12 @@
 export type StockVariant = { id: string; label: string; stock?: number };
+export const MAX_ORDER_ITEM_QUANTITY = 10;
+export const INVENTORY_MODE_SETTINGS_ID = "inventory_mode";
+
+export function stockTrackingDisabled(metadata: unknown) {
+  return (
+    (metadata as { stock_tracking_disabled?: unknown } | null)?.stock_tracking_disabled === true
+  );
+}
 
 export function resolveVariantId(variants: StockVariant[] | undefined, selectedId?: string) {
   if (variants?.some((variant) => variant.id === selectedId)) return selectedId;
@@ -18,10 +26,13 @@ export function inventoryTotal(variants: StockVariant[], stock: number) {
 }
 
 export function selectedStock(
-  product: { stock: number; variants?: StockVariant[] },
+  product: { stock: number; variants?: StockVariant[]; stockTrackingDisabled?: boolean },
   variantId?: string,
 ) {
-  if (!product.variants?.length) return product.stock;
+  if (!product.variants?.length) {
+    return product.stockTrackingDisabled ? MAX_ORDER_ITEM_QUANTITY : product.stock;
+  }
   const variant = product.variants.find((entry) => entry.id === variantId);
+  if (product.stockTrackingDisabled && variant) return MAX_ORDER_ITEM_QUANTITY;
   return Math.max(0, Math.min(product.stock, variant?.stock ?? 0));
 }
