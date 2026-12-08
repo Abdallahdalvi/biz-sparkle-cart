@@ -289,9 +289,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
 
       subtotalPaise += unitPricePaise * item.qty;
+      const category = prod.categories as { slug: string } | { slug: string }[] | null;
+      const categorySlug = Array.isArray(category) ? category[0]?.slug : category?.slug;
       const included = includedCodAdvanceForProduct(
         prod.price_paise,
-        prod.categories?.slug === "phones",
+        categorySlug === "phones",
         prod.metadata,
       );
       if (included) {
