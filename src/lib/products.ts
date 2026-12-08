@@ -1,4 +1,8 @@
-import { codAdvanceOverride, followUpAdvanceForOrder } from "@/lib/cod-follow-up";
+import {
+  codAdvanceOverride,
+  followUpAdvanceForOrder,
+  includedCodAdvanceForProduct,
+} from "@/lib/cod-follow-up";
 import { LEGAL_BUSINESS_NAME } from "@/lib/business-identity";
 import { INVENTORY_MODE_SETTINGS_ID, stockTrackingDisabled } from "@/lib/inventory";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,7 +37,7 @@ export interface Product {
   videos?: { title: string; url: string }[];
   description: string;
   specs: { label: string; value: string }[];
-  variants?: { id: string; label: string; stock?: number }[];
+  variants?: { id: string; label: string; stock?: number; priceDeltaPaise?: number }[];
   faqs?: { question: string; answer: string }[];
   stock: number;
   stockTrackingDisabled?: boolean;
@@ -428,78 +432,94 @@ export async function getAllProducts(): Promise<Product[]> {
       ]),
     );
     const untracked = stockTrackingDisabled(stockSettings.data?.metadata);
-    const dbProducts: Product[] = data.map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      engagement: engagement.get(row.slug),
-      name: row.name,
-      brand: row.metadata?.brand || inferProductBrand(row.name),
-      condition: productCondition(row.metadata?.condition),
-      conditionGrade:
-        typeof row.metadata?.condition_grade === "string"
-          ? row.metadata.condition_grade.trim()
+    const dbProducts: Product[] = data.map((row) => {
+      const includedAdvance = includedCodAdvanceForProduct(
+        row.price_paise,
+        row.categories?.slug === "phones",
+        row.metadata,
+      );
+      return {
+        id: row.id,
+        slug: row.slug,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        engagement: engagement.get(row.slug),
+        name: row.name,
+        brand: row.metadata?.brand || inferProductBrand(row.name),
+        condition: productCondition(row.metadata?.condition),
+        conditionGrade:
+          typeof row.metadata?.condition_grade === "string"
+            ? row.metadata.condition_grade.trim()
+            : undefined,
+        tagline: row.tagline || "",
+        category: (row.categories?.slug || "phones") as Category,
+        pricePaise: row.price_paise,
+        codAdvancePaise: 0,
+        codAdvanceAfterConfirmation: true,
+        codAdvanceOverridePaise: codAdvanceOverride(row.metadata?.cod_advance_override_paise),
+        fixedPrepaidPrice: !includedAdvance && row.metadata?.fixed_prepaid_price === true,
+        includedCodAdvancePaise: includedAdvance,
+        followUpCodAdvancePaise:
+          includedAdvance ??
+          followUpAdvanceForOrder(row.price_paise, [
+            codAdvanceOverride(row.metadata?.cod_advance_override_paise),
+          ]),
+        compareAtPaise: row.compare_at_paise,
+        badge: row.metadata?.badge || undefined,
+        images: validatedProductImages(row.metadata?.images),
+        videos: Array.isArray(row.metadata?.videos)
+          ? row.metadata.videos.filter(
+              (video: { title?: unknown; url?: unknown }) => typeof video?.url === "string",
+            )
+          : [],
+        description: row.description || "",
+        specs: Array.isArray(row.metadata?.specs)
+          ? row.metadata.specs.filter(
+              (spec: { label?: unknown; value?: unknown } | null) =>
+                typeof spec?.label === "string" && typeof spec.value === "string",
+            )
+          : [],
+        variants: row.product_variants?.length
+          ? row.product_variants.map(
+              (variant: {
+                id: string;
+                label: string;
+                stock: number;
+                price_delta_paise: number;
+              }) => ({
+                id: variant.id,
+                label: variant.label,
+                stock: untracked ? undefined : variant.stock,
+                priceDeltaPaise: variant.price_delta_paise,
+              }),
+            )
           : undefined,
-      tagline: row.tagline || "",
-      category: (row.categories?.slug || "phones") as Category,
-      pricePaise: row.price_paise,
-      codAdvancePaise: 0,
-      codAdvanceAfterConfirmation: true,
-      codAdvanceOverridePaise: codAdvanceOverride(row.metadata?.cod_advance_override_paise),
-      fixedPrepaidPrice: row.metadata?.fixed_prepaid_price === true,
-      includedCodAdvancePaise: codAdvanceOverride(row.metadata?.included_cod_advance_paise),
-      followUpCodAdvancePaise:
-        codAdvanceOverride(row.metadata?.included_cod_advance_paise) ??
-        followUpAdvanceForOrder(row.price_paise, [
-          codAdvanceOverride(row.metadata?.cod_advance_override_paise),
-        ]),
-      compareAtPaise: row.compare_at_paise,
-      badge: row.metadata?.badge || undefined,
-      images: validatedProductImages(row.metadata?.images),
-      videos: Array.isArray(row.metadata?.videos)
-        ? row.metadata.videos.filter(
-            (video: { title?: unknown; url?: unknown }) => typeof video?.url === "string",
-          )
-        : [],
-      description: row.description || "",
-      specs: Array.isArray(row.metadata?.specs)
-        ? row.metadata.specs.filter(
-            (spec: { label?: unknown; value?: unknown } | null) =>
-              typeof spec?.label === "string" && typeof spec.value === "string",
-          )
-        : [],
-      variants: row.product_variants?.length
-        ? row.product_variants.map((variant: { id: string; label: string; stock: number }) => ({
-            id: variant.id,
-            label: variant.label,
-            stock: untracked ? undefined : variant.stock,
-          }))
-        : undefined,
-      faqs: Array.isArray(row.metadata?.faqs)
-        ? row.metadata.faqs.filter(
-            (faq: { question?: unknown; answer?: unknown } | null) =>
-              typeof faq?.question === "string" && typeof faq.answer === "string",
-          )
-        : [],
-      stock: untracked ? 1 : row.stock,
-      stockTrackingDisabled: untracked,
-      heroSlot: row.metadata?.hero_slot ? Number(row.metadata.hero_slot) : undefined,
-      formFactor: row.metadata?.form_factor || row.metadata?.formFactor || undefined,
-      deliveryEstimate:
-        typeof row.metadata?.delivery_estimate === "string" && row.metadata.delivery_estimate.trim()
-          ? row.metadata.delivery_estimate.trim()
-          : undefined,
-      merchandisingGroup:
-        (
-          {
-            zone: 1,
-            universal: 2,
-            vintage: 3,
-          } as Record<string, number>
-        )[String(row.metadata?.supplier_import?.source || "")] ?? 0,
-      isVintageCollection: row.metadata?.supplier_import?.source === "vintage",
-    }));
+        faqs: Array.isArray(row.metadata?.faqs)
+          ? row.metadata.faqs.filter(
+              (faq: { question?: unknown; answer?: unknown } | null) =>
+                typeof faq?.question === "string" && typeof faq.answer === "string",
+            )
+          : [],
+        stock: untracked ? 1 : row.stock,
+        stockTrackingDisabled: untracked,
+        heroSlot: row.metadata?.hero_slot ? Number(row.metadata.hero_slot) : undefined,
+        formFactor: row.metadata?.form_factor || row.metadata?.formFactor || undefined,
+        deliveryEstimate:
+          typeof row.metadata?.delivery_estimate === "string" &&
+          row.metadata.delivery_estimate.trim()
+            ? row.metadata.delivery_estimate.trim()
+            : undefined,
+        merchandisingGroup:
+          (
+            {
+              zone: 1,
+              universal: 2,
+              vintage: 3,
+            } as Record<string, number>
+          )[String(row.metadata?.supplier_import?.source || "")] ?? 0,
+        isVintageCollection: row.metadata?.supplier_import?.source === "vintage",
+      };
+    });
 
     return dbProducts;
   } catch (e) {

@@ -9,6 +9,20 @@ export function codAdvanceOverride(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
+export function includedCodAdvanceForProduct(
+  pricePaise: number,
+  isPhone: boolean,
+  metadata: Record<string, unknown> | null | undefined,
+) {
+  const saved = codAdvanceOverride(metadata?.included_cod_advance_paise);
+  const advance = isPhone
+    ? (codAdvanceOverride(metadata?.cod_advance_override_paise) ??
+      (metadata?.included_cod_advance_auto === true ? undefined : saved) ??
+      followUpAdvanceForPrice(pricePaise))
+    : saved;
+  return advance && pricePaise > 0 ? Math.min(pricePaise, advance) : undefined;
+}
+
 export function followUpAdvanceForOrder(
   totalPaise: number,
   overrides: ReadonlyArray<number | undefined>,
@@ -28,9 +42,10 @@ export function codPaymentAmounts(
   surchargeOverrides: ReadonlyArray<number | undefined>,
   includedAdvancePaise: number,
 ) {
-  const feePaise = surchargeOverrides.length
-    ? followUpAdvanceForOrder(totalPaise, surchargeOverrides)
-    : 0;
+  const feePaise =
+    !includedAdvancePaise && surchargeOverrides.length
+      ? followUpAdvanceForOrder(totalPaise, surchargeOverrides)
+      : 0;
   return { feePaise, advancePaise: Math.max(feePaise, includedAdvancePaise) };
 }
 

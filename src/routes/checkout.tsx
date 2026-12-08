@@ -54,7 +54,29 @@ export const Route = createFileRoute("/checkout")({
         includedCodAdvancePaise === undefined ? [] : [[slug, includedCodAdvancePaise]],
       ),
     );
-    return { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs, includedAdvances };
+    const currentPrices = Object.fromEntries(
+      products.map(({ slug, pricePaise, variants }) => [
+        slug,
+        {
+          base: pricePaise,
+          variants: Object.fromEntries(
+            (variants ?? []).map(({ id, priceDeltaPaise }) => [
+              id,
+              pricePaise + (priceDeltaPaise ?? 0),
+            ]),
+          ),
+        },
+      ]),
+    );
+    return {
+      cms,
+      capabilities,
+      estimates,
+      advanceOverrides,
+      fixedPrepaidSlugs,
+      includedAdvances,
+      currentPrices,
+    };
   },
   head: () => ({
     meta: [
@@ -79,11 +101,27 @@ function readBrowserCookie(name: string) {
 }
 
 function Checkout() {
-  const { cms, capabilities, estimates, advanceOverrides, fixedPrepaidSlugs, includedAdvances } =
-    Route.useLoaderData();
+  const {
+    cms,
+    capabilities,
+    estimates,
+    advanceOverrides,
+    fixedPrepaidSlugs,
+    includedAdvances,
+    currentPrices,
+  } = Route.useLoaderData();
   const search = Route.useSearch();
-  const items = useCart((s) => s.items);
-  const total = useCart((s) => s.totalPaise());
+  const cartItems = useCart((s) => s.items);
+  const items = useMemo(
+    () =>
+      cartItems.map((item) => {
+        const price = currentPrices[item.slug];
+        const current = item.variantId ? price?.variants[item.variantId] : price?.base;
+        return current === undefined ? item : { ...item, pricePaise: current };
+      }),
+    [cartItems, currentPrices],
+  );
+  const total = items.reduce((sum, item) => sum + item.pricePaise * item.qty, 0);
   const clear = useCart((s) => s.clear);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);

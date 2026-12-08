@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { codAdvanceOverride, codPaymentAmounts } from "@/lib/cod-follow-up";
+import {
+  codAdvanceOverride,
+  codPaymentAmounts,
+  includedCodAdvanceForProduct,
+} from "@/lib/cod-follow-up";
 import {
   INVENTORY_MODE_SETTINGS_ID,
   MAX_ORDER_ITEM_QUANTITY,
@@ -243,7 +247,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     for (const item of normalizedItems.values()) {
       const { data: prod, error: prodErr } = await supabaseAdmin
         .from("products")
-        .select("id, name, price_paise, metadata, stock, is_active")
+        .select("id, name, price_paise, metadata, stock, is_active, categories(slug)")
         .eq("slug", item.slug)
         .single();
       if (prodErr || !prod) throw new Error(`Product not found: ${item.slug}`);
@@ -285,7 +289,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
 
       subtotalPaise += unitPricePaise * item.qty;
-      const included = codAdvanceOverride(prod.metadata?.included_cod_advance_paise);
+      const included = includedCodAdvanceForProduct(
+        prod.price_paise,
+        prod.categories?.slug === "phones",
+        prod.metadata,
+      );
       if (included) {
         includedAdvancePaise = Math.max(includedAdvancePaise, Math.min(unitPricePaise, included));
       } else if (prod.metadata?.fixed_prepaid_price !== true) {

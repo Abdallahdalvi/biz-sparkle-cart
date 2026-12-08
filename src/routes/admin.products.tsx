@@ -85,7 +85,7 @@ function advanceForProduct(product: Row) {
 function AdvanceOverrideField({ amount }: { amount?: number }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-bold">COD fee override (₹)</span>
+      <span className="mb-1 block text-xs font-bold">COD advance override (₹)</span>
       <input
         name="cod_advance_override"
         type="number"
@@ -96,7 +96,7 @@ function AdvanceOverrideField({ amount }: { amount?: number }) {
         className="w-full border border-outline-variant/40 px-3 py-2 text-sm"
       />
       <span className="mt-1 block text-xs text-on-surface-variant">
-        Leave blank to use the automatic COD fee.
+        Leave blank to use the automatic COD advance. Phone prices include this amount.
       </span>
     </label>
   );

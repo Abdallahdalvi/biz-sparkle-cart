@@ -5,6 +5,7 @@ import {
   codPaymentAmounts,
   followUpAdvanceForOrder,
   followUpAdvanceForPrice,
+  includedCodAdvanceForProduct,
   recordedFollowUpAdvance,
 } from "../src/lib/cod-follow-up.ts";
 import { calculateGiftOrderAmounts } from "../src/lib/gift-card.ts";
@@ -74,24 +75,43 @@ test("an included ₹199 advance keeps COD at ₹3,499 and gives a ₹3,300 prep
   assert.equal(calculateGiftOrderAmounts({ ...input, payMode: "cod" }).totalPaise, 349900);
   assert.equal(calculateGiftOrderAmounts({ ...input, payMode: "prepaid" }).totalPaise, 330000);
   assert.deepEqual(codPaymentAmounts(800000, [undefined], 19900), {
-    feePaise: 29900,
-    advancePaise: 29900,
+    feePaise: 0,
+    advancePaise: 19900,
   });
 });
 
-test("a ₹900 COD fee makes the ₹19,000 handset ₹19,900 and is never added to prepaid", () => {
+test("new phone listings include the advance and the Moto V8 uses its ₹300 override", () => {
+  assert.equal(includedCodAdvanceForProduct(349900, true, {}), 19900);
+  assert.equal(
+    includedCodAdvanceForProduct(1400000, true, {
+      included_cod_advance_paise: 29900,
+      included_cod_advance_auto: true,
+    }),
+    49900,
+  );
+  const price = 1099900;
+  const advance = includedCodAdvanceForProduct(price, true, {
+    cod_advance_override_paise: 30000,
+  })!;
+  assert.deepEqual(codPaymentAmounts(price, [], advance), { feePaise: 0, advancePaise: 30000 });
+  assert.equal(price - advance, 1069900);
+  assert.equal(includedCodAdvanceForProduct(price, false, {}), undefined);
+});
+
+test("a ₹900 included advance keeps the Wi-Fi flip at ₹19,900 COD and ₹19,000 prepaid", () => {
+  const checkout = codPaymentAmounts(1_990_000, [], 90_000);
   const input = {
-    merchandisePaise: 1_900_000,
-    prepaidDiscountPaise: 0,
+    merchandisePaise: 1_990_000,
+    prepaidDiscountPaise: 90_000,
     codAdvancePaise: 0,
-    codFeePaise: 90_000,
+    codFeePaise: checkout.feePaise,
     hasGiftCard: false,
   };
   const cod = calculateGiftOrderAmounts({ ...input, payMode: "cod" });
   assert.equal(cod.totalPaise, 1_990_000);
   assert.equal(cod.paymentAmountPaise, 0);
   const paid = recordedFollowUpAdvance(
-    { ...order, total_paise: cod.totalPaise, cod_advance_paise: cod.codFeePaise },
+    { ...order, total_paise: cod.totalPaise, cod_advance_paise: checkout.advancePaise },
     "FEE-123",
     "admin-1",
     "2026-12-07T12:00:00Z",
