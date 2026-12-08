@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { Product } from "@/lib/products";
 import { formatINR } from "@/lib/format";
 import { recordProductEngagement } from "@/lib/product-engagement";
+import { productConditionLabel } from "@/lib/product-condition";
 
 export function ProductCard({
   product,
@@ -90,6 +91,11 @@ export function ProductCard({
         <p className="mt-1 min-w-0 truncate whitespace-nowrap text-[11px] leading-relaxed text-on-surface-variant sm:line-clamp-2 sm:min-h-10 sm:whitespace-normal sm:text-sm">
           {product.tagline}
         </p>
+        {product.condition && (
+          <p className="mt-1 text-xs text-on-surface-variant">
+            {productConditionLabel(product.condition)}
+          </p>
+        )}
 
         <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 sm:mt-3">
           <span className="text-base font-extrabold tracking-tight text-on-surface sm:text-xl">

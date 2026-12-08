@@ -36,6 +36,7 @@ export const Route = createFileRoute("/meta-catalog.xml")({
           const images = productImageUrls(product.images);
           if (!images.length || product.pricePaise <= 0) return [];
           const productCategory = googleProductCategory(product);
+          const condition = merchantProductCondition(product.condition);
           const additionalImages = images
             .slice(1, 11)
             .map(
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/meta-catalog.xml")({
             `      <g:title>${xml(product.name)}</g:title>`,
             `      <g:description>${xml(productSummary(product))}</g:description>`,
             `      <g:availability>${product.stock > 0 ? "in stock" : "out of stock"}</g:availability>`,
-            `      <g:condition>${merchantProductCondition(product.condition)}</g:condition>`,
+            condition ? `      <g:condition>${condition}</g:condition>` : "",
             `      <g:price>${(product.pricePaise / 100).toFixed(2)} INR</g:price>`,
             `      <g:link>${xml(absoluteSiteUrl(`/product/${encodeURIComponent(product.slug)}`))}</g:link>`,
             `      <g:image_link>${xml(images[0])}</g:image_link>`,

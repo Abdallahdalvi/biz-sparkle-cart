@@ -19,10 +19,10 @@ test("used Grade A and Grade B inventory is never described as new to Google", (
 
 test("store condition labels map to Google's accepted conditions", () => {
   const cases = [
-    ["sealed", "Brand new/sealed", "new", "NewCondition"],
-    ["new", "New", "new", "NewCondition"],
+    ["sealed", "Brand new", "new", "NewCondition"],
+    ["new", "Brand new", "new", "NewCondition"],
     ["like_new", "Like new", "used", "UsedCondition"],
-    ["used", "Used", "used", "UsedCondition"],
+    ["used", "Refurbished", "used", "UsedCondition"],
     ["refurbished", "Refurbished", "refurbished", "RefurbishedCondition"],
   ];
   for (const [value, label, feed, schema] of cases) {
@@ -33,9 +33,11 @@ test("store condition labels map to Google's accepted conditions", () => {
   }
 });
 
-test("new existing inventory and refurbished inventory retain their own condition", () => {
-  assert.equal(productCondition(undefined), "new");
-  assert.equal(schemaItemCondition(undefined), "https://schema.org/NewCondition");
+test("listings without a confirmed condition are never assumed new", () => {
+  assert.equal(productCondition(undefined), undefined);
+  assert.equal(productConditionLabel(undefined), undefined);
+  assert.equal(merchantProductCondition(undefined), undefined);
+  assert.equal(schemaItemCondition(undefined), undefined);
   assert.equal(productCondition("refurbished"), "refurbished");
   assert.equal(schemaItemCondition("refurbished"), "https://schema.org/RefurbishedCondition");
 });

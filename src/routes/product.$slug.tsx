@@ -464,12 +464,16 @@ function ProductDetails({
               <p className="text-[11px] font-bold uppercase tracking-widest text-on-surface-variant mb-6">
                 {product.tagline}
               </p>
-              {product.condition && product.condition !== "new" && (
-                <p className="mb-5 rounded border border-outline-variant/40 bg-surface-container-low px-4 py-3 text-sm text-primary">
-                  <strong>{productConditionLabel(product.condition)}</strong>
-                  {product.conditionGrade && ` · Grade ${product.conditionGrade}`}
-                </p>
-              )}
+              <p className="mb-5 rounded border border-outline-variant/40 bg-surface-container-low px-4 py-3 text-sm text-primary">
+                {product.condition ? (
+                  <>
+                    <strong>{productConditionLabel(product.condition)}</strong>
+                    {product.conditionGrade && ` · Grade ${product.conditionGrade}`}
+                  </>
+                ) : (
+                  "Ask us to confirm the condition before ordering."
+                )}
+              </p>
 
               <div className="flex items-center gap-3">
                 {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (

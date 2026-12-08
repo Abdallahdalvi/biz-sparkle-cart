@@ -12,7 +12,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatINR } from "@/lib/format";
 import { toast } from "sonner";
 import { getStorefrontCms, inferProductBrand, orderProducts, PRODUCTS } from "@/lib/products";
-import { CONDITION_GRADES, PRODUCT_CONDITIONS, productCondition } from "@/lib/product-condition";
+import {
+  CONDITION_GRADES,
+  PRODUCT_CONDITIONS,
+  displayProductCondition,
+  productCondition,
+} from "@/lib/product-condition";
 import { useServerFn } from "@tanstack/react-start";
 import { type StockVariant } from "@/lib/inventory";
 import { ProductFilters } from "@/components/admin/ProductFilters";
@@ -1011,17 +1016,20 @@ function AdminProducts() {
 }
 
 function ProductConditionFields({ metadata }: { metadata?: ProductMetadata }) {
-  const [condition, setCondition] = useState(productCondition(metadata?.condition));
+  const [condition, setCondition] = useState(displayProductCondition(metadata?.condition));
   return (
     <div className="grid gap-4 bg-white p-4 shopify-border md:grid-cols-2 md:p-6">
       <label className="space-y-1 text-xs font-bold text-primary">
         <span className="block">Device condition</span>
         <select
           name="condition"
-          value={condition}
-          onChange={(event) => setCondition(productCondition(event.target.value))}
+          value={condition ?? ""}
+          onChange={(event) => setCondition(displayProductCondition(event.target.value))}
           className="w-full border border-outline-variant/40 px-3 py-2 text-sm font-normal"
         >
+          <option value="" disabled>
+            Select a condition
+          </option>
           {PRODUCT_CONDITIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -1034,7 +1042,7 @@ function ProductConditionFields({ metadata }: { metadata?: ProductMetadata }) {
         <select
           name="condition_grade"
           defaultValue={metadata?.condition_grade || ""}
-          disabled={condition === "new" || condition === "sealed"}
+          disabled={condition === "new" || !condition}
           className="w-full border border-outline-variant/40 px-3 py-2 text-sm font-normal disabled:bg-gray-100"
         >
           <option value="">No grade assigned</option>
@@ -1047,8 +1055,7 @@ function ProductConditionFields({ metadata }: { metadata?: ProductMetadata }) {
       </label>
       <p className="text-xs text-on-surface-variant md:col-span-2">
         Grades describe cosmetic condition. Add the unit's actual wear, functionality and included
-        accessories to its description and FAQs. Used and refurbished conditions are also sent to
-        Google Merchant.
+        accessories to its description and FAQs.
       </p>
     </div>
   );
@@ -1646,7 +1653,10 @@ function EditProductForm({
           ...productMetadata,
           supplier_price_paise: suggestedPrice > 0 ? supplierPaise : undefined,
           cod_advance_override_paise: readAdvanceOverride(fd),
-          condition: productCondition(fd.get("condition")),
+          condition:
+            displayProductCondition(prod.metadata.condition) === fd.get("condition")
+              ? prod.metadata.condition
+              : productCondition(fd.get("condition")),
           condition_grade: String(fd.get("condition_grade") ?? "").trim(),
           brand: String(fd.get("brand") ?? "").trim(),
           badge: String(fd.get("badge") ?? ""),

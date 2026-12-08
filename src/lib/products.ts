@@ -465,7 +465,13 @@ export async function getAllProducts(): Promise<Product[]> {
             codAdvanceOverride(row.metadata?.cod_advance_override_paise),
           ]),
         compareAtPaise: row.compare_at_paise,
-        badge: row.metadata?.badge || undefined,
+        badge:
+          typeof row.metadata?.badge === "string" &&
+          !/^(?:brand new|new|sealed|seal packed|like new|used|refurbished)$/i.test(
+            row.metadata.badge.trim(),
+          )
+            ? row.metadata.badge
+            : undefined,
         images: validatedProductImages(row.metadata?.images),
         videos: Array.isArray(row.metadata?.videos)
           ? row.metadata.videos.filter(
@@ -476,7 +482,9 @@ export async function getAllProducts(): Promise<Product[]> {
         specs: Array.isArray(row.metadata?.specs)
           ? row.metadata.specs.filter(
               (spec: { label?: unknown; value?: unknown } | null) =>
-                typeof spec?.label === "string" && typeof spec.value === "string",
+                typeof spec?.label === "string" &&
+                typeof spec.value === "string" &&
+                spec.label.trim().toLowerCase() !== "condition",
             )
           : [],
         variants: row.product_variants?.length
