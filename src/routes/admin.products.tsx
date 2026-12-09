@@ -50,7 +50,6 @@ interface ProductMetadata {
   variants?: StockVariant[];
   images?: string[];
   videos?: Array<{ title: string; url: string }>;
-  faqs?: Array<{ question: string; answer: string }>;
   supplier_import?: { source?: string; source_price_paise?: number; [key: string]: unknown };
   supplier_price_paise?: number;
   cod_advance_override_paise?: number;
@@ -514,7 +513,6 @@ function AdminProducts() {
         variants: p.variants || [],
         images: p.images,
         videos: p.videos || [],
-        faqs: p.faqs || [],
       },
     }));
     setRows(orderProducts([...dbRows, ...staticRows], cms.product_order));
@@ -1055,7 +1053,7 @@ function ProductConditionFields({ metadata }: { metadata?: ProductMetadata }) {
       </label>
       <p className="text-xs text-on-surface-variant md:col-span-2">
         Grades describe cosmetic condition. Add the unit's actual wear, functionality and included
-        accessories to its description and FAQs.
+        accessories to its description.
       </p>
     </div>
   );
@@ -1076,7 +1074,6 @@ function NewProductForm({
   const [variants, setVariants] = useState<StockVariant[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [videos, setVideos] = useState<ProductVideo[]>([]);
-  const [faqs, setFaqs] = useState<{ question: string; answer: string }[]>([]);
   return (
     <form
       onSubmit={async (e) => {
@@ -1106,7 +1103,6 @@ function NewProductForm({
           variants: variants.filter((v) => v.label),
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           videos: videos.filter((video) => video.url.trim() !== ""),
-          faqs: faqs.filter((f) => f.question && f.answer),
         };
 
         try {
@@ -1497,64 +1493,6 @@ function NewProductForm({
         </p>
       </div>
 
-      {/* Product FAQs Builder */}
-      <div className="bg-white p-4 md:p-6 shopify-border space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h4 className="text-xs font-bold uppercase tracking-widest text-primary">
-            6. Product Specific FAQs
-          </h4>
-          <button
-            type="button"
-            onClick={() => setFaqs([...faqs, { question: "", answer: "" }])}
-            className="text-xs text-primary font-bold hover:underline"
-          >
-            + Add FAQ
-          </button>
-        </div>
-        <div className="space-y-4">
-          {faqs.map((faq, idx) => (
-            <div
-              key={idx}
-              className="p-4 bg-surface-container-lowest border border-outline-variant/40 space-y-2 rounded relative"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-primary uppercase tracking-widest">
-                  FAQ #{idx + 1}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setFaqs(faqs.filter((_, i) => i !== idx))}
-                  className="text-destructive font-bold text-xs hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-              <input
-                value={faq.question}
-                onChange={(e) => {
-                  const copy = [...faqs];
-                  copy[idx].question = e.target.value;
-                  setFaqs(copy);
-                }}
-                placeholder="Question (e.g. Is this device fully unlocked?)"
-                className="w-full border border-outline-variant/40 px-3 py-1.5 text-xs font-bold focus:border-primary bg-white"
-              />
-              <textarea
-                rows={2}
-                value={faq.answer}
-                onChange={(e) => {
-                  const copy = [...faqs];
-                  copy[idx].answer = e.target.value;
-                  setFaqs(copy);
-                }}
-                placeholder="Answer..."
-                className="w-full border border-outline-variant/40 px-3 py-1.5 text-xs focus:border-primary bg-white"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* Action Buttons */}
       <div className="flex flex-col gap-3 pt-4 sm:flex-row">
         <button
@@ -1630,9 +1568,6 @@ function EditProductForm({
   );
   const [images, setImages] = useState<string[]>(prod.metadata?.images || []);
   const [videos, setVideos] = useState<ProductVideo[]>(prod.metadata?.videos || []);
-  const [faqs, setFaqs] = useState<{ question: string; answer: string }[]>(
-    prod.metadata?.faqs || [],
-  );
   return (
     <form
       onSubmit={async (e) => {
@@ -1669,7 +1604,6 @@ function EditProductForm({
           variants: variants.filter((v) => v.label),
           images: [...new Set(images.map((url) => url.trim()).filter(Boolean))],
           videos: videos.filter((video) => video.url.trim() !== ""),
-          faqs: faqs.filter((f) => f.question && f.answer),
         };
 
         try {
@@ -2149,64 +2083,6 @@ function EditProductForm({
           copied from the product total. 0 prevents orders for that colour. Total:{" "}
           <strong>{variants.reduce((sum, v) => sum + (v.stock || 0), 0)} pieces</strong>.
         </p>
-      </div>
-
-      {/* Product FAQs Builder */}
-      <div className="bg-white p-4 md:p-6 shopify-border space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h4 className="text-xs font-bold uppercase tracking-widest text-primary">
-            6. Product Specific FAQs
-          </h4>
-          <button
-            type="button"
-            onClick={() => setFaqs([...faqs, { question: "", answer: "" }])}
-            className="text-xs text-primary font-bold hover:underline"
-          >
-            + Add FAQ
-          </button>
-        </div>
-        <div className="space-y-4">
-          {faqs.map((faq, idx) => (
-            <div
-              key={idx}
-              className="p-4 bg-surface-container-lowest border border-outline-variant/40 space-y-2 rounded relative"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-primary uppercase tracking-widest">
-                  FAQ #{idx + 1}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setFaqs(faqs.filter((_, i) => i !== idx))}
-                  className="text-destructive font-bold text-xs hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-              <input
-                value={faq.question}
-                onChange={(e) => {
-                  const copy = [...faqs];
-                  copy[idx].question = e.target.value;
-                  setFaqs(copy);
-                }}
-                placeholder="Question (e.g. Is this device fully unlocked?)"
-                className="w-full border border-outline-variant/40 px-3 py-1.5 text-xs font-bold focus:border-primary bg-white"
-              />
-              <textarea
-                rows={2}
-                value={faq.answer}
-                onChange={(e) => {
-                  const copy = [...faqs];
-                  copy[idx].answer = e.target.value;
-                  setFaqs(copy);
-                }}
-                placeholder="Answer..."
-                className="w-full border border-outline-variant/40 px-3 py-1.5 text-xs focus:border-primary bg-white"
-              />
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* Action Buttons */}

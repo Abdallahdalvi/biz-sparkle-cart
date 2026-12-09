@@ -10,13 +10,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { SiteShell } from "@/components/layout/SiteShell";
-import {
-  getAllProducts,
-  getStorefrontCms,
-  STORE_TRUST_FAQS,
-  type Product,
-  type StorefrontCms,
-} from "@/lib/products";
+import { getAllProducts, getStorefrontCms, type Product, type StorefrontCms } from "@/lib/products";
 import { formatINR } from "@/lib/format";
 import { useCart } from "@/lib/cart-store";
 import { toast } from "sonner";
@@ -29,18 +23,6 @@ import { OFFICIAL_SOCIAL_LINKS, OFFICIAL_WHATSAPP_PHONE } from "@/lib/social-lin
 import { GOOGLE_ALL_REVIEWS_URL } from "@/lib/google-reviews";
 import { productConditionLabel, schemaItemCondition } from "@/lib/product-condition";
 import { resolveVariantId, selectedStock } from "@/lib/inventory";
-import { CANCELLATION_FAQ } from "@/lib/cancellation-policy";
-import { REPLACEMENT_DELIVERY_FAQ } from "@/lib/replacement-policy";
-
-const LEGACY_GENERIC_FAQ_QUESTIONS = new Set([
-  CANCELLATION_FAQ.question,
-  REPLACEMENT_DELIVERY_FAQ.question,
-  "Is it a Google Play Store edition phone?",
-  "Does it support UPI and other net banking apps?",
-  "Is the Duoqin F25 Pro / F22 Pro compatible with Indian SIM cards?",
-  "Key differences between Duoqin F25 Pro and F22 Pro?",
-  "How long does the battery last?",
-]);
 
 function youtubeEmbedUrl(url: string) {
   try {
@@ -223,7 +205,7 @@ function ProductDetails({
   )
     ? cms.whatsapp_channel_url
     : OFFICIAL_SOCIAL_LINKS.whatsappChannel;
-  const productFaqs = getProductFaqs(product, STORE_TRUST_FAQS, LEGACY_GENERIC_FAQ_QUESTIONS);
+  const productFaqs = getProductFaqs(product.stock);
   const socialLinks = [
     {
       label: "Watch product videos on Instagram",
@@ -993,14 +975,6 @@ function ProductDetails({
                   </summary>
                   <div className="border-t border-outline-variant/20 bg-white px-4 py-4 text-sm leading-relaxed text-on-surface-variant sm:px-6">
                     <p>{faq.answer}</p>
-                    {index === 0 && product.category === "phones" && (
-                      <Link
-                        to="/sim-compatibility"
-                        className="mt-2 inline-block font-semibold text-primary underline underline-offset-2"
-                      >
-                        Read the India SIM compatibility guide
-                      </Link>
-                    )}
                   </div>
                 </details>
               ))}

@@ -38,7 +38,6 @@ export interface Product {
   description: string;
   specs: { label: string; value: string }[];
   variants?: { id: string; label: string; stock?: number; priceDeltaPaise?: number }[];
-  faqs?: { question: string; answer: string }[];
   stock: number;
   stockTrackingDisabled?: boolean;
   createdAt?: string;
@@ -502,12 +501,6 @@ export async function getAllProducts(): Promise<Product[]> {
               }),
             )
           : undefined,
-        faqs: Array.isArray(row.metadata?.faqs)
-          ? row.metadata.faqs.filter(
-              (faq: { question?: unknown; answer?: unknown } | null) =>
-                typeof faq?.question === "string" && typeof faq.answer === "string",
-            )
-          : [],
         stock: untracked ? 1 : row.stock,
         stockTrackingDisabled: untracked,
         heroSlot: row.metadata?.hero_slot ? Number(row.metadata.hero_slot) : undefined,
