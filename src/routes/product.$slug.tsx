@@ -457,59 +457,7 @@ function ProductDetails({
                 )}
               </p>
 
-              <div className="flex items-center gap-3">
-                {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (
-                  <span className="text-2xl text-on-surface-variant line-through font-medium">
-                    {formatINR(product.compareAtPaise)}
-                  </span>
-                )}
-                <span className="text-3xl font-bold text-primary">
-                  {formatINR(product.pricePaise)}
-                </span>
-                {product.fixedPrepaidPrice && (
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Prepaid price
-                  </span>
-                )}
-                {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (
-                  <span className="text-xs font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
-                    SAVE{" "}
-                    {Math.round(
-                      ((product.compareAtPaise - product.pricePaise) / product.compareAtPaise) *
-                        100,
-                    )}
-                    %
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 inline-flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                <span className="material-symbols-outlined text-base">payments</span>
-                {product.includedCodAdvancePaise ? (
-                  <span>
-                    <strong>{formatINR(product.pricePaise)} COD total.</strong> Pay{" "}
-                    {formatINR(product.includedCodAdvancePaise)} before dispatch and{" "}
-                    {formatINR(product.pricePaise - product.includedCodAdvancePaise)} on delivery.{" "}
-                    <strong>
-                      {formatINR(product.pricePaise - product.includedCodAdvancePaise)} prepaid.
-                    </strong>
-                  </span>
-                ) : product.followUpCodAdvancePaise || product.codAdvancePaise ? (
-                  <span>
-                    <strong>
-                      {formatINR(
-                        product.pricePaise +
-                          (product.followUpCodAdvancePaise || product.codAdvancePaise),
-                      )}{" "}
-                      with COD.
-                    </strong>{" "}
-                    Includes a{" "}
-                    {formatINR(product.followUpCodAdvancePaise || product.codAdvancePaise)} COD fee
-                    due before dispatch. We’ll share payment instructions after order confirmation.
-                  </span>
-                ) : (
-                  <span>Cash on Delivery available. Pay ₹0 at checkout.</span>
-                )}
-              </div>
+              <p className="text-3xl font-bold text-primary">{formatINR(product.pricePaise)}</p>
               {product.deliveryEstimate && (
                 <div className="mt-3 flex items-start gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-950">
                   <span className="material-symbols-outlined mt-0.5 text-base text-blue-700">
@@ -999,11 +947,6 @@ function ProductDetails({
                   <div className="flex justify-between items-center">
                     <p className="font-bold text-sm uppercase tracking-tight">{p.name}</p>
                     <div className="flex items-center gap-1.5">
-                      {p.compareAtPaise && p.compareAtPaise > p.pricePaise && (
-                        <span className="text-[11px] text-on-surface-variant line-through">
-                          {formatINR(p.compareAtPaise)}
-                        </span>
-                      )}
                       <span className="font-bold text-sm">{formatINR(p.pricePaise)}</span>
                     </div>
                   </div>

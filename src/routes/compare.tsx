@@ -124,11 +124,6 @@ function ComparePage() {
                           <span className="text-base font-bold text-primary">
                             {formatINR(currentProduct.pricePaise)}
                           </span>
-                          {currentProduct.compareAtPaise && (
-                            <span className="text-xs text-on-surface-variant line-through">
-                              {formatINR(currentProduct.compareAtPaise)}
-                            </span>
-                          )}
                         </div>
                         {currentProduct.badge && (
                           <span className="inline-block mt-2 text-[10px] font-bold uppercase tracking-widest bg-primary text-on-primary px-2 py-0.5 rounded">

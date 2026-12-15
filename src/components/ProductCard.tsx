@@ -13,10 +13,6 @@ export function ProductCard({
   canEdit?: boolean;
   source?: string | null;
 }) {
-  const discountPercent =
-    product.compareAtPaise && product.compareAtPaise > product.pricePaise
-      ? Math.round(((product.compareAtPaise - product.pricePaise) / product.compareAtPaise) * 100)
-      : 0;
   const categoryLabel =
     product.category === "phones"
       ? "Phone"
@@ -54,11 +50,6 @@ export function ProductCard({
           {product.badge && (
             <span className="bg-primary px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-on-primary shadow-sm sm:text-xs">
               {product.badge}
-            </span>
-          )}
-          {discountPercent > 0 && (
-            <span className="bg-[#e8f7ee] px-2 py-1 text-[10px] font-bold text-[#08783e] shadow-sm sm:text-xs">
-              {discountPercent}% off
             </span>
           )}
         </div>
@@ -101,11 +92,6 @@ export function ProductCard({
           <span className="text-base font-extrabold tracking-tight text-on-surface sm:text-xl">
             {formatINR(product.pricePaise)}
           </span>
-          {product.compareAtPaise && product.compareAtPaise > product.pricePaise && (
-            <span className="text-xs font-medium text-on-surface-variant line-through sm:text-sm">
-              {formatINR(product.compareAtPaise)}
-            </span>
-          )}
         </div>
 
         <Link

@@ -617,7 +617,8 @@ function Checkout() {
                       <p className="font-bold text-sm text-primary">
                         Online payment (UPI / Cards / Net Banking)
                       </p>
-                      {!activeCoupon &&
+                      {payMode === "prepaid" &&
+                        !activeCoupon &&
                         prepaidDiscountEligiblePaise > 0 &&
                         cms.prepaid_discount_type !== "none" &&
                         cms.prepaid_discount_amount > 0 && (
@@ -629,13 +630,15 @@ function Checkout() {
                         )}
                     </div>
                     <p className="text-[11px] text-on-surface-variant uppercase tracking-widest mt-1">
-                      {activeCoupon
-                        ? "Your coupon replaces the prepaid discount"
-                        : prepaidDiscountEligiblePaise === 0 ||
-                            cms.prepaid_discount_type === "none" ||
-                            cms.prepaid_discount_amount === 0
-                          ? "Secure online payment"
-                          : `Instant ${cms.prepaid_discount_type === "flat" ? `₹${cms.prepaid_discount_amount}` : `${cms.prepaid_discount_amount}%`} Discount on Prepaid Orders`}
+                      {payMode !== "prepaid"
+                        ? "Pay in full online"
+                        : activeCoupon
+                          ? "Your coupon replaces the prepaid discount"
+                          : prepaidDiscountEligiblePaise === 0 ||
+                              cms.prepaid_discount_type === "none" ||
+                              cms.prepaid_discount_amount === 0
+                            ? "Secure online payment"
+                            : `Instant ${cms.prepaid_discount_type === "flat" ? `₹${cms.prepaid_discount_amount}` : `${cms.prepaid_discount_amount}%`} Discount on Prepaid Orders`}
                     </p>
                     <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-blue-700">
                       Secure checkout powered by Cashfree
@@ -661,16 +664,20 @@ function Checkout() {
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="font-bold text-sm text-primary">Cash on Delivery (COD)</p>
-                    <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded">
-                      {followUpAdvancePaise > 0
-                        ? `${formatINR(followUpAdvancePaise)} advance required`
-                        : "₹0 now"}
-                    </span>
+                    {payMode === "cod" && (
+                      <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded">
+                        {followUpAdvancePaise > 0
+                          ? `${formatINR(followUpAdvancePaise)} advance required`
+                          : "₹0 now"}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-on-surface-variant mt-1">
-                    {followUpAdvancePaise > 0
-                      ? "Book now, pay the advance after our call."
-                      : `Pay ${formatINR(amounts.totalPaise)} on delivery.`}
+                    {payMode !== "cod"
+                      ? "Pay the remaining balance on delivery."
+                      : followUpAdvancePaise > 0
+                        ? "Book now, pay the advance after our call."
+                        : `Pay ${formatINR(amounts.totalPaise)} on delivery.`}
                   </p>
                 </div>
               </label>
