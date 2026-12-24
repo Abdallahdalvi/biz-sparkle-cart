@@ -135,6 +135,7 @@ function Checkout() {
   const [appliedCoupon, setAppliedCoupon] = useState<{
     code: string;
     amountPaise: number;
+    allowCod: boolean;
     email: string;
   } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
@@ -264,19 +265,19 @@ function Checkout() {
     );
   }
   const activeCoupon =
-    payMode === "prepaid" &&
+    (payMode === "prepaid" || appliedCoupon?.allowCod) &&
     appliedCoupon?.email === couponEmail.trim().toLowerCase() &&
     appliedCoupon.code === couponInput.trim().toUpperCase()
       ? appliedCoupon
       : null;
-  prepaidDiscountPaise = checkoutDiscount(
+  const priceSavingPaise = payMode === "prepaid" ? includedAdvancePaise : 0;
+  const discountPaise = checkoutDiscount(
     payMode,
     prepaidDiscountPaise,
     activeCoupon
-      ? couponDiscountForMerchandise(activeCoupon.amountPaise, total - includedAdvancePaise)
+      ? couponDiscountForMerchandise(activeCoupon.amountPaise, total - priceSavingPaise)
       : undefined,
   );
-  if (payMode === "prepaid") prepaidDiscountPaise += includedAdvancePaise;
 
   const codAdvancePaise = 0;
   const cod =
@@ -289,16 +290,17 @@ function Checkout() {
           includedAdvancePaise,
         )
       : { advancePaise: 0, feePaise: 0 };
-  const followUpAdvancePaise = cod.advancePaise;
   const amounts = calculateGiftOrderAmounts({
     merchandisePaise: total,
-    prepaidDiscountPaise,
+    prepaidDiscountPaise: discountPaise + priceSavingPaise,
+    codDiscountPaise: discountPaise,
     codAdvancePaise,
     codFeePaise: cod.feePaise,
     payMode,
     hasGiftCard: giftEnabled,
   });
   const effectiveTotal = amounts.totalPaise;
+  const followUpAdvancePaise = Math.min(cod.advancePaise, amounts.codCollectablePaise);
 
   const paymentAmountPaise = payMode === "cod" ? codAdvancePaise : effectiveTotal;
   const deliveryEstimateItems = items
@@ -656,7 +658,7 @@ function Checkout() {
                   onChange={() => {
                     setPayMode("cod");
                     couponRequestVersion.current++;
-                    setAppliedCoupon(null);
+                    if (!appliedCoupon?.allowCod) setAppliedCoupon(null);
                     setCouponError("");
                   }}
                   className="mt-1 cursor-pointer"
@@ -711,96 +713,93 @@ function Checkout() {
                 <span className="font-bold">{formatINR(amounts.giftFeePaise)}</span>
               </div>
             )}
-            {payMode === "prepaid" ? (
-              <details className="space-y-2 border-t border-outline-variant/30 pt-4">
-                <summary className="cursor-pointer text-sm font-semibold">Have a coupon?</summary>
-                <p className="text-xs text-on-surface-variant">
-                  Prepaid only. Coupons replace other discounts.
-                </p>
-                {!couponEmail.trim() && (
-                  <p className="text-xs text-on-surface-variant">Enter your email first.</p>
-                )}
-                <div className="flex gap-2">
-                  <input
-                    id="coupon-code"
-                    value={couponInput}
-                    maxLength={40}
-                    onChange={(event) => {
-                      setCouponInput(event.target.value.toUpperCase());
-                      couponRequestVersion.current++;
+            <details className="space-y-2 border-t border-outline-variant/30 pt-4">
+              <summary className="cursor-pointer text-sm font-semibold">Have a coupon?</summary>
+              <p className="text-xs text-on-surface-variant">
+                Use one coupon per order. Eligible codes also work with cash on delivery.
+              </p>
+              {!couponEmail.trim() && (
+                <p className="text-xs text-on-surface-variant">Enter your email first.</p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  id="coupon-code"
+                  value={couponInput}
+                  maxLength={40}
+                  onChange={(event) => {
+                    setCouponInput(event.target.value.toUpperCase());
+                    couponRequestVersion.current++;
+                    setAppliedCoupon(null);
+                    setCouponError("");
+                  }}
+                  placeholder="Enter coupon code"
+                  className="min-w-0 flex-1 rounded border border-outline-variant/50 px-3 py-2 text-sm uppercase"
+                />
+                <button
+                  type="button"
+                  disabled={couponBusy || busy || !couponInput.trim() || !couponEmail.trim()}
+                  onClick={async () => {
+                    const requestVersion = ++couponRequestVersion.current;
+                    setCouponBusy(true);
+                    setCouponError("");
+                    try {
+                      const result = await previewCouponFn({
+                        data: { code: couponInput, email: couponEmail.trim(), payMode },
+                      });
+                      if (requestVersion === couponRequestVersion.current)
+                        setAppliedCoupon({ ...result, email: couponEmail.trim().toLowerCase() });
+                    } catch (error) {
+                      if (requestVersion !== couponRequestVersion.current) return;
                       setAppliedCoupon(null);
-                      setCouponError("");
-                    }}
-                    placeholder="Enter coupon code"
-                    className="min-w-0 flex-1 rounded border border-outline-variant/50 px-3 py-2 text-sm uppercase"
-                  />
+                      setCouponError(
+                        error instanceof Error ? error.message : "Could not apply coupon.",
+                      );
+                    } finally {
+                      setCouponBusy(false);
+                    }
+                  }}
+                  className="rounded bg-primary px-4 py-2 text-sm font-bold text-on-primary disabled:opacity-50"
+                >
+                  {couponBusy ? "Checking…" : "Apply"}
+                </button>
+              </div>
+              {couponError && (
+                <p role="alert" className="text-xs text-red-700">
+                  {couponError}
+                </p>
+              )}
+              {activeCoupon && (
+                <div className="text-xs text-emerald-800" role="status">
+                  <p>{activeCoupon.code} applied. Only this coupon discount will be used.</p>
                   <button
                     type="button"
-                    disabled={couponBusy || busy || !couponInput.trim() || !couponEmail.trim()}
-                    onClick={async () => {
-                      const requestVersion = ++couponRequestVersion.current;
-                      setCouponBusy(true);
-                      setCouponError("");
-                      try {
-                        const result = await previewCouponFn({
-                          data: { code: couponInput, email: couponEmail.trim(), payMode },
-                        });
-                        if (requestVersion === couponRequestVersion.current)
-                          setAppliedCoupon({ ...result, email: couponEmail.trim().toLowerCase() });
-                      } catch (error) {
-                        if (requestVersion !== couponRequestVersion.current) return;
-                        setAppliedCoupon(null);
-                        setCouponError(
-                          error instanceof Error ? error.message : "Could not apply coupon.",
-                        );
-                      } finally {
-                        setCouponBusy(false);
-                      }
-                    }}
-                    className="rounded bg-primary px-4 py-2 text-sm font-bold text-on-primary disabled:opacity-50"
+                    onClick={() => setAppliedCoupon(null)}
+                    className="min-h-11 underline"
                   >
-                    {couponBusy ? "Checking…" : "Apply"}
+                    Remove coupon
                   </button>
                 </div>
-                {couponError && (
-                  <p role="alert" className="text-xs text-red-700">
-                    {couponError}
-                  </p>
-                )}
-                {activeCoupon && (
-                  <div className="text-xs text-emerald-800" role="status">
-                    <p>{activeCoupon.code} applied. Only this coupon discount will be used.</p>
-                    <button
-                      type="button"
-                      onClick={() => setAppliedCoupon(null)}
-                      className="min-h-11 underline"
-                    >
-                      Remove coupon
-                    </button>
-                  </div>
-                )}
-                <details className="text-[11px] text-on-surface-variant">
-                  <summary className="cursor-pointer">Coupon terms</summary>
-                  <p>
-                    Applies to products only, with at least ₹1 payable online. Unused coupon value
-                    is forfeited. Retry an interrupted payment with the same cart and delivery
-                    details.
-                  </p>
-                </details>
+              )}
+              <details className="text-[11px] text-on-surface-variant">
+                <summary className="cursor-pointer">Coupon terms</summary>
+                <p>
+                  Coupons apply to products only and leave at least ₹1 of the product total payable.
+                  Unused coupon value is forfeited.
+                </p>
               </details>
-            ) : null}
+            </details>
             {payMode === "prepaid" && includedAdvancePaise > 0 && (
               <div className="flex justify-between text-sm font-medium text-emerald-700">
                 <span>Prepaid price saving</span>
                 <span>-{formatINR(includedAdvancePaise)}</span>
               </div>
             )}
-            {payMode === "prepaid" && amounts.discountPaise > includedAdvancePaise && (
+            {amounts.discountPaise > priceSavingPaise && (
               <div className="flex justify-between text-sm text-emerald-700 font-medium">
                 <span>
                   {activeCoupon ? `Coupon (${activeCoupon.code})` : "Prepaid Instant Discount"}
                 </span>
-                <span>-{formatINR(amounts.discountPaise - includedAdvancePaise)}</span>
+                <span>-{formatINR(amounts.discountPaise - priceSavingPaise)}</span>
               </div>
             )}
             {payMode === "cod" && (

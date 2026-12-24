@@ -39,10 +39,40 @@ test("coupon replaces the prepaid discount even if it is smaller; removal restor
   assert.equal(checkoutDiscount("prepaid", 25000, 10000), 10000);
   assert.equal(checkoutDiscount("prepaid", 25000), 25000);
 });
-test("COD rejects coupon usage and has no prepaid promotion", () => {
-  assert.throws(() => checkoutDiscount("cod", 25000, 50000), /prepaid/);
+test("COD rejects prepaid-only coupons and has no prepaid promotion", () => {
   assert.throws(() => validateCoupon(coupon, coupon.email, "cod"), /prepaid/);
   assert.equal(checkoutDiscount("cod", 25000), 0);
+});
+
+test("a reusable coupon applies to separate checkouts through the last day in India", () => {
+  const expiresAt = "2090-12-31T18:30:00.000Z";
+  const reusable = {
+    ...coupon,
+    email: "",
+    amountPaise: 100000,
+    reusable: true,
+    allowCod: true,
+    expiresAt,
+  };
+  const expiry = Date.parse(expiresAt);
+  for (const email of ["first@example.com", "second@example.com", "first@example.com"]) {
+    assert.doesNotThrow(() => validateCoupon(reusable, email, "prepaid", expiry - 1));
+    assert.doesNotThrow(() => validateCoupon(reusable, email, "cod", expiry - 1));
+    assert.equal(checkoutDiscount("prepaid", 25000, reusable.amountPaise), 100000);
+  }
+  assert.throws(() => validateCoupon(reusable, "first@example.com", "prepaid", expiry), /expired/);
+  const cod = calculateGiftOrderAmounts({
+    merchandisePaise: 349900,
+    prepaidDiscountPaise: 25000,
+    codDiscountPaise: checkoutDiscount("cod", 25000, reusable.amountPaise),
+    codAdvancePaise: 0,
+    codFeePaise: 4900,
+    payMode: "cod",
+    hasGiftCard: true,
+  });
+  assert.equal(cod.discountPaise, 100000);
+  assert.equal(cod.paymentAmountPaise, 0);
+  assert.equal(cod.codCollectablePaise, 284700);
 });
 test("coupon validation enforces recipient, expiry and disabled state", () => {
   const now = Date.parse("2026-10-22T00:00:00Z");

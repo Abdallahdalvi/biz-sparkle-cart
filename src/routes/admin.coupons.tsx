@@ -9,10 +9,7 @@ import type { Coupon } from "@/lib/coupons";
 
 export const Route = createFileRoute("/admin/coupons")({
   head: () => ({
-    meta: [
-      { title: "Single-use Coupons — Aghanims Admin" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Coupons — Aghanims Admin" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminCoupons,
 });
@@ -62,7 +59,7 @@ function AdminCoupons() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Single-use coupons</h1>
+        <h1 className="text-2xl font-bold">Coupons</h1>
         <p className="mt-2 text-sm text-on-surface-variant">
           Create a personal apology or goodwill coupon. Prepaid only: a ₹500 coupon replaces the
           ₹250 prepaid discount, giving ₹500 off in total.
@@ -206,6 +203,8 @@ function AdminCoupons() {
                     <td className="p-3">
                       <strong>{coupon.code}</strong>
                       <p>{formatINR(coupon.amountPaise)}</p>
+                      {coupon.reusable && <p className="text-xs">Multiple redemptions</p>}
+                      {coupon.allowCod && <p className="text-xs">Prepaid and COD</p>}
                     </td>
                     <td className="p-3">
                       <p>{coupon.email || "Anyone with this code"}</p>

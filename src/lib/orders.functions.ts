@@ -141,26 +141,25 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       normalizedItems.set(key, { ...item, qty });
     }
 
-    if (data.couponCode && data.payMode !== "prepaid") {
-      throw new Error("Coupons can only be used for prepaid orders.");
-    }
     const couponService = data.couponCode ? await import("@/lib/coupons.server") : null;
     const couponRecord =
       couponService && data.couponCode ? await couponService.readCoupon(data.couponCode) : null;
-    const couponSignature = couponService
-      ? couponService.checkoutSignature({
-          items: [...normalizedItems.values()].sort((a, b) =>
-            `${a.slug}:${a.variantId || ""}`.localeCompare(`${b.slug}:${b.variantId || ""}`),
-          ),
-          shippingAddress: data.shippingAddress,
-          giftCard: data.giftCard || null,
-          email: data.email.toLowerCase(),
-          phone: data.phone.replace(/\D/g, "").slice(-10),
-        })
-      : null;
+    const singleUseCoupon = couponRecord?.coupon.reusable ? null : couponRecord;
+    const couponSignature =
+      couponService && singleUseCoupon
+        ? couponService.checkoutSignature({
+            items: [...normalizedItems.values()].sort((a, b) =>
+              `${a.slug}:${a.variantId || ""}`.localeCompare(`${b.slug}:${b.variantId || ""}`),
+            ),
+            shippingAddress: data.shippingAddress,
+            giftCard: data.giftCard || null,
+            email: data.email.toLowerCase(),
+            phone: data.phone.replace(/\D/g, "").slice(-10),
+          })
+        : null;
     if (couponRecord) {
       validateCoupon(couponRecord.coupon, data.email, data.payMode);
-      if (couponRecord.coupon.orderId) {
+      if (singleUseCoupon?.coupon.orderId) {
         if (!couponRecord.coupon.checkoutReady)
           throw new Error(
             "Your coupon checkout is still being prepared. Please retry shortly or contact support.",
@@ -333,17 +332,17 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         (prepaidDiscountEligiblePaise * prepaidDiscountAmount) / 100,
       );
     }
-    prepaidDiscountPaise = checkoutDiscount(
+    const priceSavingPaise = data.payMode === "prepaid" ? includedAdvancePaise : 0;
+    const discountPaise = checkoutDiscount(
       data.payMode,
       prepaidDiscountPaise,
       couponRecord
         ? couponDiscountForMerchandise(
             couponRecord.coupon.amountPaise,
-            subtotalPaise - includedAdvancePaise,
+            subtotalPaise - priceSavingPaise,
           )
         : undefined,
     );
-    if (data.payMode === "prepaid") prepaidDiscountPaise += includedAdvancePaise;
 
     const paymentReady = onlinePaymentsConfigured();
     if (data.payMode === "prepaid" && !paymentReady) {
@@ -360,10 +359,10 @@ export const createSecureOrder = createServerFn({ method: "POST" })
             includedAdvancePaise,
           )
         : { advancePaise: 0, feePaise: 0 };
-    const followUpAdvancePaise = cod.advancePaise;
     const amounts = calculateGiftOrderAmounts({
       merchandisePaise: subtotalPaise,
-      prepaidDiscountPaise,
+      prepaidDiscountPaise: discountPaise + priceSavingPaise,
+      codDiscountPaise: discountPaise,
       codAdvancePaise,
       codFeePaise: cod.feePaise,
       payMode: data.payMode,
@@ -371,6 +370,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     });
     subtotalPaise = amounts.subtotalPaise;
     const effectiveTotal = amounts.totalPaise;
+    const followUpAdvancePaise = Math.min(cod.advancePaise, amounts.codCollectablePaise);
     const paymentAmountPaise = amounts.paymentAmountPaise;
     if (data.giftCard)
       orderItemsToInsert.push({
@@ -401,7 +401,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
             ? {
                 coupon: {
                   code: couponRecord.coupon.code,
-                  discount_paise: Math.max(0, amounts.discountPaise - includedAdvancePaise),
+                  discount_paise: Math.max(0, amounts.discountPaise - priceSavingPaise),
                 },
               }
             : {}),
@@ -425,9 +425,9 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       .single();
     if (orderErr || !order) throw new Error(`Order creation failed: ${orderErr?.message}`);
 
-    if (couponService && couponRecord && couponSignature) {
+    if (couponService && singleUseCoupon && couponSignature) {
       try {
-        await couponService.claimCoupon(couponRecord, order.id, couponSignature, data.email);
+        await couponService.claimCoupon(singleUseCoupon, order.id, couponSignature, data.email);
       } catch (error) {
         await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", order.id);
         throw error;
@@ -453,8 +453,8 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     if (itemsErr) {
       await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", order.id);
       // No payment session exists yet, so this claim can safely be released.
-      if (couponService && couponRecord) {
-        const claimed = await couponService.readCoupon(couponRecord.coupon.code);
+      if (couponService && singleUseCoupon) {
+        const claimed = await couponService.readCoupon(singleUseCoupon.coupon.code);
         if (claimed.coupon.orderId === order.id)
           await couponService.changeCoupon(claimed, {
             ...claimed.coupon,
@@ -464,8 +464,8 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       }
       throw new Error(`Order items creation failed: ${itemsErr.message}`);
     }
-    if (couponService && couponRecord) {
-      const claimed = await couponService.readCoupon(couponRecord.coupon.code);
+    if (couponService && singleUseCoupon) {
+      const claimed = await couponService.readCoupon(singleUseCoupon.coupon.code);
       if (claimed.coupon.orderId !== order.id)
         throw new Error("Coupon reservation could not be verified.");
       await couponService.changeCoupon(claimed, { ...claimed.coupon, checkoutReady: true });
@@ -532,9 +532,8 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         .eq("id", order.id);
       if (linkError) throw linkError;
     } catch (error) {
-      // A provider timeout may occur after it creates a payable session. Keep coupon
-      // orders reserved so retries resume that order and can never reuse the discount.
-      if (!couponRecord)
+      // Single-use coupons retain their order so retries can resume the original payment.
+      if (!singleUseCoupon)
         await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", order.id);
       throw error;
     }

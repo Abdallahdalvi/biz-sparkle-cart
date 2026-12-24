@@ -10,6 +10,8 @@ export interface Coupon {
   expiresAt: string | null;
   createdAt: string;
   disabled: boolean;
+  reusable?: boolean;
+  allowCod?: boolean;
   orderId: string | null;
   checkoutSignature: string | null;
   checkoutReady: boolean;
@@ -21,9 +23,14 @@ export function validateCoupon(
   payMode: "prepaid" | "cod",
   now = Date.now(),
 ) {
-  if (payMode !== "prepaid") throw new Error("Coupons can only be used for prepaid orders.");
+  if (payMode === "cod" && !(coupon.reusable && coupon.allowCod))
+    throw new Error("This coupon can only be used for prepaid orders.");
   if (coupon.disabled) throw new Error("This coupon is no longer available.");
-  if (coupon.expiresAt && Date.parse(coupon.expiresAt) <= now && !coupon.orderId)
+  if (
+    coupon.expiresAt &&
+    Date.parse(coupon.expiresAt) <= now &&
+    (coupon.reusable || !coupon.orderId)
+  )
     throw new Error("This coupon has expired.");
   if (coupon.email && coupon.email !== email.trim().toLowerCase())
     throw new Error("This coupon is not available for this email address.");
@@ -37,14 +44,10 @@ export function checkoutDiscount(
   prepaidPaise: number,
   couponPaise?: number,
 ) {
-  if (payMode === "cod") {
-    if (couponPaise !== undefined) throw new Error("Coupons can only be used for prepaid orders.");
-    return 0;
-  }
-  return couponPaise ?? prepaidPaise;
+  return couponPaise ?? (payMode === "prepaid" ? prepaidPaise : 0);
 }
 
 export function couponDiscountForMerchandise(couponPaise: number, merchandisePaise: number) {
-  // Keep at least ₹1 payable online; gift wrapping is never discounted.
+  // Keep at least ₹1 of merchandise payable; gift wrapping is never discounted.
   return Math.min(couponPaise, Math.max(0, merchandisePaise - 100));
 }

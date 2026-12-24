@@ -87,6 +87,7 @@ export async function claimCoupon(
   email: string,
 ) {
   validateCoupon(record.coupon, email, "prepaid");
+  if (record.coupon.reusable) throw new Error("Reusable coupons do not require a reservation.");
   if (record.coupon.orderId) throw new Error("This single-use coupon has already been claimed.");
   await changeCoupon(record, { ...record.coupon, orderId, checkoutSignature: signature });
 }

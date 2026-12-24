@@ -23,7 +23,7 @@ export const previewCoupon = createServerFn({ method: "POST" })
     const { readCoupon } = await import("@/lib/coupons.server");
     const { coupon } = await readCoupon(data.code);
     validateCoupon(coupon, data.email, data.payMode);
-    if (coupon.orderId) {
+    if (!coupon.reusable && coupon.orderId) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: order, error } = await supabaseAdmin
         .from("orders")
@@ -37,7 +37,11 @@ export const previewCoupon = createServerFn({ method: "POST" })
       )
         throw new Error("This single-use coupon has already been used.");
     }
-    return { code: coupon.code, amountPaise: coupon.amountPaise };
+    return {
+      code: coupon.code,
+      amountPaise: coupon.amountPaise,
+      allowCod: Boolean(coupon.reusable && coupon.allowCod),
+    };
   });
 
 export const getAdminCoupons = createServerFn({ method: "POST" })
