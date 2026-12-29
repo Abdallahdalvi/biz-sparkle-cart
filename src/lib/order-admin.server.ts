@@ -170,8 +170,8 @@ export async function updateAdminOrderStatusInternal(orderId: string, status: st
   if (["cancelled", "refunded"].includes(order.status)) {
     throw new Error(`A ${order.status} order cannot be moved back into fulfilment`);
   }
-  const { isUnpaidPaymentAttempt } = await import("@/lib/order-admin-policy");
-  if (isUnpaidPaymentAttempt(order) && status !== "pending") {
+  const { isUnpaidPaymentAttempt, isPayDirectPilot } = await import("@/lib/order-admin-policy");
+  if ((isUnpaidPaymentAttempt(order) || isPayDirectPilot(order)) && status !== "pending") {
     throw new Error(
       "Payment has not been verified. This checkout attempt cannot enter fulfilment.",
     );

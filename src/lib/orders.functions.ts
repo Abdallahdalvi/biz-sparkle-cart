@@ -18,7 +18,9 @@ import {
   GIFT_CARD_PRICE_PAISE,
 } from "@/lib/gift-card";
 
-function onlinePaymentsConfigured() {
+import { payDirectAvailable } from "@/lib/paydirect-provider";
+
+function cashfreeConfigured() {
   return (
     process.env.CASHFREE_CHECKOUT_ENABLED === "true" &&
     process.env.CASHFREE_ENVIRONMENT?.toLowerCase() === "production" &&
@@ -26,15 +28,34 @@ function onlinePaymentsConfigured() {
   );
 }
 
+function onlinePaymentProvider() {
+  if (cashfreeConfigured()) return "cashfree" as const;
+  if (payDirectAvailable(process.env)) return "paydirect" as const;
+  return null;
+}
+
 export const getCheckoutCapabilities = createServerFn({ method: "GET" }).handler(async () => ({
-  onlinePaymentsConfigured: onlinePaymentsConfigured(),
-  onlinePaymentProvider: onlinePaymentsConfigured() ? "cashfree" : null,
+  onlinePaymentsConfigured: Boolean(onlinePaymentProvider()),
+  onlinePaymentProvider: onlinePaymentProvider(),
   onlinePaymentEnvironment:
     (process.env.CASHFREE_ENVIRONMENT || "sandbox").toLowerCase() === "production"
       ? "production"
       : "sandbox",
   codAvailable: true,
 }));
+
+export const getPayDirectPilotAccess = createServerFn({ method: "POST" })
+  .validator((input) => z.object({ token: z.string().min(1) }).parse(input))
+  .handler(async ({ data }) => {
+    if (onlinePaymentProvider() !== "paydirect") return false;
+    try {
+      const { requireSupabaseAuth } = await import("@/lib/auth.server");
+      await requireSupabaseAuth(data.token, "admin");
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
 /**
  * Secure server function to create an order.
@@ -141,6 +162,15 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       normalizedItems.set(key, { ...item, qty });
     }
 
+    const provider = onlinePaymentProvider();
+    // This mode is for controlled merchant testing only. A normal customer must
+    // never create a real PayDirect payment until the bank-approved flow is enabled.
+    if (data.payMode === "prepaid" && provider === "paydirect") {
+      const { requireSupabaseAuth } = await import("@/lib/auth.server");
+      await requireSupabaseAuth(data.token ?? "", "admin");
+      if (data.couponCode)
+        throw new Error("Coupon checkout is not supported in the PayDirect pilot.");
+    }
     const couponService = data.couponCode ? await import("@/lib/coupons.server") : null;
     const couponRecord =
       couponService && data.couponCode ? await couponService.readCoupon(data.couponCode) : null;
@@ -344,7 +374,7 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         : undefined,
     );
 
-    const paymentReady = onlinePaymentsConfigured();
+    const paymentReady = Boolean(provider);
     if (data.payMode === "prepaid" && !paymentReady) {
       throw new Error(
         "Online payments are temporarily unavailable. Please choose Cash on Delivery.",
@@ -372,6 +402,8 @@ export const createSecureOrder = createServerFn({ method: "POST" })
     const effectiveTotal = amounts.totalPaise;
     const followUpAdvancePaise = Math.min(cod.advancePaise, amounts.codCollectablePaise);
     const paymentAmountPaise = amounts.paymentAmountPaise;
+    if (provider === "paydirect" && data.payMode === "prepaid" && paymentAmountPaise < 100)
+      throw new Error("PayDirect pilot payments must be at least ₹1.");
     if (data.giftCard)
       orderItemsToInsert.push({
         name: GIFT_CARD_ITEM_NAME,
@@ -393,6 +425,9 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         phone: data.phone,
         shipping_address: {
           ...data.shippingAddress,
+          ...(provider === "paydirect" && data.payMode === "prepaid"
+            ? { paydirect: { pilot: true, amount_paise: paymentAmountPaise } }
+            : {}),
           ...(untracked ? { stock_tracking_disabled: true } : {}),
           ...(data.payMode === "cod" && followUpAdvancePaise > 0
             ? { cod_advance_collection: "after_confirmation", cod_fee_paise: amounts.codFeePaise }
@@ -508,6 +543,51 @@ export const createSecureOrder = createServerFn({ method: "POST" })
       };
     }
 
+    if (provider === "paydirect" && data.payMode === "prepaid") {
+      // The customer never supplies the amount. The existing server-side order
+      // computation is authoritative. No purchase event, inventory update,
+      // shipping action or paid status is allowed on a credit-alert match.
+      const { createPayDirectOrderInternal } = await import("@/lib/paydirect.server");
+      const checkout = await createPayDirectOrderInternal({
+        storeOrderId: order.id,
+        storeOrderNumber: order.order_number,
+        amountPaise: paymentAmountPaise,
+      });
+      const { error: linkError } = await supabaseAdmin
+        .from("orders")
+        .update({
+          shipping_address: {
+            ...data.shippingAddress,
+            ...(untracked ? { stock_tracking_disabled: true } : {}),
+            ...(data.giftCard
+              ? {
+                  gift_card: {
+                    ...data.giftCard,
+                    gift_wrap: true,
+                    fee_paise: GIFT_CARD_PRICE_PAISE,
+                  },
+                }
+              : {}),
+            paydirect: {
+              id: checkout.paydirectOrderId,
+              amount_paise: paymentAmountPaise,
+              pilot: true,
+            },
+          },
+        })
+        .eq("id", order.id)
+        .eq("status", "pending");
+      if (linkError) throw new Error("Unable to link this pending payment. Contact the store.");
+      return {
+        ok: true,
+        orderId: order.id,
+        orderNumber: order.order_number,
+        receiptToken,
+        cashfreeRequired: false,
+        totalPaise: effectiveTotal,
+        ...checkout,
+      };
+    }
     let cashfree;
     try {
       const { createCashfreeOrderInternal } = await import("@/lib/cashfree.server");

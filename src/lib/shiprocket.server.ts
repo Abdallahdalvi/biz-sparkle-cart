@@ -192,6 +192,8 @@ async function getOrderWithItems(orderId: string) {
     .eq("id", orderId)
     .single();
   if (error || !order) throw new Error(error?.message ?? "Order not found");
+  const { isPayDirectPilot } = await import("@/lib/order-admin-policy");
+  if (isPayDirectPilot(order)) throw new Error("PayDirect pilot orders cannot be fulfilled.");
 
   const { data: items, error: itemsError } = await supabaseAdmin
     .from("order_items")

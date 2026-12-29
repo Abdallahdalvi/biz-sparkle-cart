@@ -11,7 +11,11 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { verifyCashfreePayment } from "@/lib/cashfree.functions";
-import { createSecureOrder, getCheckoutCapabilities } from "@/lib/orders.functions";
+import {
+  createSecureOrder,
+  getCheckoutCapabilities,
+  getPayDirectPilotAccess,
+} from "@/lib/orders.functions";
 import { getAllProducts, getStorefrontCms } from "@/lib/products";
 import { rememberOrderReceipt } from "@/lib/order-receipt-client";
 import { readTrackingConsent, trackCommerceEvent } from "@/lib/tracking";
@@ -126,8 +130,26 @@ function Checkout() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [payMode, setPayMode] = useState<"prepaid" | "cod">(
-    capabilities.onlinePaymentsConfigured ? "prepaid" : "cod",
+    capabilities.onlinePaymentProvider === "cashfree" ? "prepaid" : "cod",
   );
+  const [payDirectAdmin, setPayDirectAdmin] = useState(false);
+  const checkPayDirectAccess = useServerFn(getPayDirectPilotAccess);
+  useEffect(() => {
+    if (capabilities.onlinePaymentProvider !== "paydirect") return;
+    let active = true;
+    void supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!data.session?.access_token) return;
+        const allowed = await checkPayDirectAccess({ data: { token: data.session.access_token } });
+        if (active && allowed) setPayDirectAdmin(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [capabilities.onlinePaymentProvider, checkPayDirectAccess]);
+  const canUseOnline = capabilities.onlinePaymentProvider === "cashfree" || payDirectAdmin;
   const createOrderFn = useServerFn(createSecureOrder);
   const previewCouponFn = useServerFn(previewCoupon);
   const [couponInput, setCouponInput] = useState("");
@@ -315,7 +337,7 @@ function Checkout() {
       <section className="px-margin-mobile md:px-margin-desktop max-w-[1280px] mx-auto py-12">
         <h1 className="text-4xl font-bold text-primary mb-6">Checkout</h1>
 
-        {!capabilities.onlinePaymentsConfigured && (
+        {!canUseOnline && (
           <div className="bg-blue-50 border border-blue-200 p-4 rounded mb-8 flex items-start gap-3 text-xs text-blue-950">
             <span className="material-symbols-outlined text-blue-700 text-xl">payments</span>
             <div>
@@ -355,7 +377,12 @@ function Checkout() {
                   currency: "INR",
                   value: effectiveTotal / 100,
                   items: trackingItems,
-                  paymentMethod: payMode === "cod" ? "Cash on Delivery" : "Cashfree online",
+                  paymentMethod:
+                    payMode === "cod"
+                      ? "Cash on Delivery"
+                      : capabilities.onlinePaymentProvider === "paydirect"
+                        ? "PayDirect pilot"
+                        : "Cashfree online",
                 });
                 paymentMethodsTracked.current.add(payMode);
               }
@@ -386,6 +413,12 @@ function Checkout() {
               const res = await createOrderFn({ data: orderPayload });
               rememberOrderReceipt(res.orderId, res.receiptToken);
 
+              if ("paydirectCheckoutUrl" in res && res.paydirectCheckoutUrl) {
+                // Keep cart and order pending; the hosted receipt shows whether an alert
+                // arrived, but it cannot authorize fulfillment of this store order.
+                window.location.assign(res.paydirectCheckoutUrl);
+                return;
+              }
               if (!res.cashfreeRequired) {
                 trackCommerceEvent("purchase", {
                   currency: "INR",
@@ -592,8 +625,7 @@ function Checkout() {
                     <p className="text-xs leading-relaxed text-on-surface-variant">
                       With COD, the recipient pays the remaining balance, including the ₹299
                       gift-wrapping and greeting-card fee, on delivery.{" "}
-                      {capabilities.onlinePaymentsConfigured &&
-                        " Choose prepaid if you do not want the recipient to pay."}
+                      {canUseOnline && " Choose prepaid if you do not want the recipient to pay."}
                     </p>
                   )}
                 </div>
@@ -603,7 +635,7 @@ function Checkout() {
               <legend className="px-2 text-[11px] font-bold uppercase tracking-widest">
                 Payment Mode
               </legend>
-              {capabilities.onlinePaymentsConfigured && (
+              {canUseOnline && (
                 <label
                   className={`flex cursor-pointer items-start gap-3 rounded border p-4 transition-colors ${payMode === "prepaid" ? "border-primary bg-primary/5" : "border-outline-variant/40 bg-white"}`}
                 >
@@ -617,7 +649,9 @@ function Checkout() {
                   <div>
                     <div className="flex items-center gap-2">
                       <p className="font-bold text-sm text-primary">
-                        Online payment (UPI / Cards / Net Banking)
+                        {capabilities.onlinePaymentProvider === "paydirect"
+                          ? "PayDirect UPI (private merchant pilot)"
+                          : "Online payment (UPI / Cards / Net Banking)"}
                       </p>
                       {payMode === "prepaid" &&
                         !activeCoupon &&
@@ -643,7 +677,9 @@ function Checkout() {
                             : `Instant ${cms.prepaid_discount_type === "flat" ? `₹${cms.prepaid_discount_amount}` : `${cms.prepaid_discount_amount}%`} Discount on Prepaid Orders`}
                     </p>
                     <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-blue-700">
-                      Secure checkout powered by Cashfree
+                      {capabilities.onlinePaymentProvider === "paydirect"
+                        ? "Exact amount; no automatic store confirmation or fulfillment"
+                        : "Secure checkout powered by Cashfree"}
                     </p>
                   </div>
                 </label>
