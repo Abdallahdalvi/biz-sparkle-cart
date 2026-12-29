@@ -25,13 +25,14 @@ export async function createPayDirectOrderInternal(input: {
   if (!response.ok) {
     throw new Error(
       response.status === 409
-        ? "This exact payment amount is temporarily reserved. Choose COD or retry later."
+        ? "No unique payment amount is currently available. Choose COD or retry later."
         : "PayDirect is unavailable. Please contact the store before retrying.",
     );
   }
   const checkout = validatePayDirectCheckout(await response.json(), input.amountPaise);
   return {
     paydirectOrderId: checkout.id,
+    paydirectAmountPaise: checkout.amount,
     paydirectCheckoutUrl: `${PAYDIRECT_ORIGIN}/#checkout=${checkout.token}`,
   };
 }

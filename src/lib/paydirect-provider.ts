@@ -1,4 +1,4 @@
-export type PayDirectCheckout = { id: string; token: string; amount: number };
+export type PayDirectCheckout = { id: string; token: string; amount: number; baseAmount: number };
 
 export function payDirectAvailable(env: Record<string, string | undefined>) {
   return (
@@ -18,9 +18,13 @@ export function validatePayDirectCheckout(input: unknown, amountPaise: number): 
     !/^PD[A-F0-9]{20}$/.test(value.id) ||
     typeof value.token !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||
-    value.amount !== amountPaise
+    value.baseAmount !== amountPaise ||
+    typeof value.amount !== "number" ||
+    !Number.isSafeInteger(value.amount) ||
+    value.amount < Math.max(100, amountPaise - 99) ||
+    value.amount > amountPaise
   ) {
-    throw new Error("PayDirect did not return the exact requested amount. Do not pay.");
+    throw new Error("PayDirect returned an invalid payable amount. Do not pay.");
   }
-  return { id: value.id, token: value.token, amount: amountPaise };
+  return { id: value.id, token: value.token, amount: value.amount, baseAmount: amountPaise };
 }

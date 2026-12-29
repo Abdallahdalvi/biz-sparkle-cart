@@ -678,7 +678,7 @@ function Checkout() {
                     </p>
                     <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-blue-700">
                       {capabilities.onlinePaymentProvider === "paydirect"
-                        ? "Exact amount; no automatic store confirmation or fulfillment"
+                        ? "Final QR may include a discount up to ₹0.99; no automatic store confirmation"
                         : "Secure checkout powered by Cashfree"}
                     </p>
                   </div>

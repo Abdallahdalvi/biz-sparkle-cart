@@ -14,10 +14,14 @@ test("pilot must be explicitly enabled with a scoped secret", () => {
     true,
   );
 });
-test("accept exact amount; reject changed amount or invalid token", () => {
-  const payload = { id: "PD" + "A".repeat(20), token: "b".repeat(43), amount: 379900 };
+test("accept exact or a bounded discount; reject invalid amounts or token", () => {
+  const payload = { id: "PD" + "A".repeat(20), token: "b".repeat(43), amount: 379900, baseAmount: 379900 };
   assert.equal(validatePayDirectCheckout(payload, 379900).amount, 379900);
-  assert.throws(() => validatePayDirectCheckout({ ...payload, amount: 379899 }, 379900));
+  assert.equal(validatePayDirectCheckout({ ...payload, amount: 379899 }, 379900).amount, 379899);
+  assert.equal(validatePayDirectCheckout({ ...payload, amount: 379801 }, 379900).amount, 379801);
+  assert.throws(() => validatePayDirectCheckout({ ...payload, amount: 379800 }, 379900));
+  assert.throws(() => validatePayDirectCheckout({ ...payload, amount: 379901 }, 379900));
+  assert.throws(() => validatePayDirectCheckout({ ...payload, baseAmount: 379899 }, 379900));
   assert.throws(() => validatePayDirectCheckout({ ...payload, token: "//evil.example" }, 379900));
   assert.throws(() => validatePayDirectCheckout({ ...payload, id: "other" }, 379900));
   assert.throws(() => validatePayDirectCheckout(payload, 99));

@@ -4,10 +4,10 @@ This integrates the existing PayDirect pilot with Aghanims' server-priced checko
 
 ## Safety properties
 
-- Server computes the order total. No pricing adjustments or client-supplied payment amounts.
+- Server computes the order total. The first available amount is exact; if reserved, it chooses a discount of 1–99 paise. The final payable amount and discount are displayed on the hosted checkout and recorded against the pending store order. No client-supplied payment amounts.
 - Scoped, random `PAYDIRECT_STORE_TOKEN` authorizes creation only. Never use the PayDirect admin/relay token.
-- PayDirect reserves the exact amount; collisions are rejected (never silently discounted).
-- Store order ID is idempotent. Only the store order ID, order number and exact amount are shared with PayDirect.
+- PayDirect reserves the full payable amount globally across all personal and store orders, including paid and expired orders, for at least 24 hours after expiration. It uses a database write lock to prevent races. If the discount range is exhausted, creation fails. Old or unrelated credits can still be ambiguous, so this is not definitive payment confirmation.
+- Store order ID is idempotent. Only the store order ID, order number and original price are shared with PayDirect.
 - SMS alerts are provisional. No store paid state, purchase tracking, stock decrement, or Shiprocket fulfillment is triggered by the pilot.
 - Pilot orders cannot be permanently deleted or moved into fulfillment. Reconcile the bank record before any real customer activation. Existing coupon checkout is disabled within this private pilot.
 

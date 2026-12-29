@@ -26,12 +26,29 @@ with tempfile.TemporaryDirectory() as temp:
         code,created=post(data,'c'*40)
         assert code==201 and created['amount']==379900
         assert post(data,'c'*40)==(201,created)
-        assert post({**data,'storeOrderId':'22222222-2222-4222-8222-222222222222'},'c'*40)[0]==409
+        data2={**data,'storeOrderId':'22222222-2222-4222-8222-222222222222'}
+        code,second=post(data2,'c'*40)
+        assert code==201 and second['amount']==379899 and second['baseAmount']==379900
+        assert post(data2,'c'*40)==(201,second)
+        data3={**data,'storeOrderId':'33333333-3333-4333-8333-333333333333','amountPaise':379899}
+        code,third=post(data3,'c'*40)
+        assert code==201 and third['amount']==379898
+        # Expired order amounts remain reserved until 24h after expiry.
+        with s.conn() as c:c.execute('UPDATE orders SET expires=? WHERE store_order_id=?',(s.now()-1,data2['storeOrderId']))
+        code,fourth=post({**data,'storeOrderId':'44444444-4444-4444-8444-444444444444'},'c'*40)
+        assert code==201 and fourth['amount']==379897
+        # Personal requests share the same reservation pool.
+        token,_=s.new_order('Personal','3799',True)
+        assert s.read_order(token)['amount']==379896
+        # Do not discount below minimum or issue a duplicate even if abandoned.
+        tiny={**data,'storeOrderId':'55555555-5555-4555-8555-555555555555','amountPaise':100}
+        assert post(tiny,'c'*40)[0]==201
+        assert post({**tiny,'storeOrderId':'66666666-6666-4666-8666-666666666666'},'c'*40)[0]==409
         assert post({**data,'amountPaise':379899},'c'*40)[0]==400
         s.ingest('AX-INDUSB-S','A/C *XX1234 credited by Rs 3799.00 from fictional@example. RRN:123456789019')
         order=s.read_order(created['token'])
         assert order['state']=='pending' and order['rrn'] is None
         assert s.public_order(order)['state']=='candidate_received'
-        print('PASS unauthorized, exact price, safe idempotency, collision, provisional alert')
+        print('PASS unauthorized, exact price first, unique discounts, cross-price and personal collisions, expired reservation, minimum, idempotency, provisional alert')
     finally:
         server.shutdown();server.server_close();thread.join(timeout=2)

@@ -553,9 +553,10 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         storeOrderNumber: order.order_number,
         amountPaise: paymentAmountPaise,
       });
-      const { error: linkError } = await supabaseAdmin
+      const { data: linked, error: linkError } = await supabaseAdmin
         .from("orders")
         .update({
+          total_paise: checkout.paydirectAmountPaise,
           shipping_address: {
             ...data.shippingAddress,
             ...(untracked ? { stock_tracking_disabled: true } : {}),
@@ -570,21 +571,25 @@ export const createSecureOrder = createServerFn({ method: "POST" })
               : {}),
             paydirect: {
               id: checkout.paydirectOrderId,
-              amount_paise: paymentAmountPaise,
+              amount_paise: checkout.paydirectAmountPaise,
+              base_amount_paise: paymentAmountPaise,
+              allocation_discount_paise: paymentAmountPaise - checkout.paydirectAmountPaise,
               pilot: true,
             },
           },
         })
         .eq("id", order.id)
-        .eq("status", "pending");
-      if (linkError) throw new Error("Unable to link this pending payment. Contact the store.");
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle();
+      if (linkError || !linked) throw new Error("Unable to link this pending payment. Contact the store.");
       return {
         ok: true,
         orderId: order.id,
         orderNumber: order.order_number,
         receiptToken,
         cashfreeRequired: false,
-        totalPaise: effectiveTotal,
+        totalPaise: checkout.paydirectAmountPaise,
         ...checkout,
       };
     }

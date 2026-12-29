@@ -1,4 +1,4 @@
-"""Add a scoped, exact-amount store checkout endpoint to PayDirect V2.1.
+"""Add a scoped, unique-amount store checkout endpoint to PayDirect V2.1.
 Run against a copy first. No route is enabled without PAYDIRECT_STORE_TOKEN.
 The credit-alert and independent verification logic is deliberately unchanged.
 """
@@ -27,18 +27,21 @@ def parse_fragment(sender,fragment):""")
         try:
             existing=c.execute('SELECT * FROM orders WHERE store_order_id=?',(store_id,)).fetchone()
             if existing:
-                if existing['amount']!=paise:raise ValueError('Payment amount does not match.')
+                if existing['base_amount']!=paise:raise ValueError('Payment amount does not match.')
                 c.execute('COMMIT')
                 return existing['token'],existing['id'],existing['amount']
-            if c.execute('SELECT 1 FROM orders WHERE amount=? AND expires>=?',(paise,t-86400)).fetchone():
-                raise FileExistsError('Exact amount is temporarily reserved.')
+            # Reserve every payable amount across personal and storefront orders
+            # for at least 24h after expiry, including paid/cancelled orders.
+            reserved={r['amount'] for r in c.execute('SELECT amount FROM orders WHERE expires>=?',(t-86400,))}
+            actual=next((p for p in range(paise,max(99,paise-100),-1) if p not in reserved),None)
+            if actual is None:raise FileExistsError('No safe unique payment amount available.')
             token=secrets.token_urlsafe(32)
             while True:
                 oid='PD'+secrets.token_hex(10).upper()
                 if not c.execute('SELECT 1 FROM orders WHERE substr(id,-8)=?',(oid[-8:],)).fetchone():break
-            c.execute('INSERT INTO orders(id,token,label,amount,created,expires,base_amount,store_order_id) VALUES(?,?,?,?,?,?,?,?)',(oid,token,'Aghanims '+number,paise,t,t+WINDOW,paise,store_id))
+            c.execute('INSERT INTO orders(id,token,label,amount,created,expires,base_amount,store_order_id) VALUES(?,?,?,?,?,?,?,?)',(oid,token,'Aghanims '+number,actual,t,t+WINDOW,paise,store_id))
             c.execute('COMMIT')
-            return token,oid,paise
+            return token,oid,actual
         except Exception:
             if c.in_transaction:c.execute('ROLLBACK')
             raise
@@ -49,8 +52,8 @@ def read_order(token):""")
                 if len(key)<32 or key.startswith('REPLACE_') or key in (ADMIN,RELAY) or not self.auth(key):return self.js(401,{'error':'Unauthorized'})
                 d=self.data()
                 try:token,oid,paise=new_store_order(d.get('storeOrderId'),d.get('storeOrderNumber'),d.get('amountPaise'))
-                except FileExistsError:return self.js(409,{'error':'Exact payment amount temporarily reserved'})
-                return self.js(201,{'token':token,'id':oid,'amount':paise})
+                except FileExistsError:return self.js(409,{'error':'No safe unique payment amount available'})
+                return self.js(201,{'token':token,'id':oid,'amount':paise,'baseAmount':d.get('amountPaise')})
             if path=='/api/admin/orders':
 """)
     compile(s,"server.py","exec")
