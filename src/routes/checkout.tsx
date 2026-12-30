@@ -428,7 +428,7 @@ function Checkout() {
                 });
                 clear();
                 toast.success(
-                  `COD booking ${res.orderNumber} received. We’ll call to confirm your order and advance payment.`,
+                  `COD booking ${res.orderNumber} received. View your order for advance payment instructions.`,
                 );
                 navigate({
                   to: "/order/thank-you/$orderId",

@@ -205,6 +205,18 @@ function OrderThankYou() {
       ? Math.max(0, confirmation.codAdvancePaise - confirmation.advancePaidPaise)
       : 0;
 
+  const advancePayment =
+    requiredAdvancePaise > 0 && confirmation.codAdvanceQrAvailable ? (
+      <CodAdvancePayment
+        orderId={confirmation.id}
+        orderNumber={confirmation.orderNumber}
+        amount={requiredAdvancePaise}
+        remaining={confirmation.codCollectablePaise}
+        qrAvailable
+        receipt={null}
+      />
+    ) : null;
+
   return (
     <SiteShell>
       {completedCheckout &&
@@ -228,6 +240,7 @@ function OrderThankYou() {
                   ? Math.max(0, confirmation.codAdvancePaise - confirmation.advancePaidPaise)
                   : 0
               }
+              advancePayment={advancePayment}
               onAcknowledged={acknowledgeGuide}
             />
           )}
@@ -245,7 +258,10 @@ function OrderThankYou() {
                   <>
                     Your COD booking{" "}
                     <strong className="text-primary">{confirmation.orderNumber}</strong> has been
-                    received. We’ll call you to confirm.
+                    received.{" "}
+                    {advancePayment
+                      ? "Pay the advance using the UPI QR below."
+                      : "Contact the store for advance payment instructions."}
                   </>
                 ) : (
                   <>
@@ -260,11 +276,13 @@ function OrderThankYou() {
                   <CodAdvanceNotice
                     advancePaise={requiredAdvancePaise}
                     isCodFee={codFee > 0}
+                    onlinePaymentAvailable={Boolean(advancePayment)}
                     balancePaise={Math.max(
                       0,
                       confirmation.codCollectablePaise - requiredAdvancePaise,
                     )}
                   />
+                  {advancePayment}
                 </div>
               )}
             </div>
@@ -404,7 +422,7 @@ function OrderThankYou() {
                         orderNumber={confirmation.orderNumber}
                         amount={requiredAdvancePaise}
                         remaining={confirmation.codCollectablePaise}
-                        qrAvailable={confirmation.codAdvanceQrAvailable}
+                        qrAvailable={false}
                         receipt={confirmation.codAdvanceReceipt}
                       />
                       <AmountRow

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -19,16 +19,18 @@ export function DeliveryGuide({
   orderNumber,
   deliveryBalancePaise,
   followUpAdvancePaise = 0,
+  advancePayment,
   onAcknowledged,
 }: {
   orderId: string;
   orderNumber: string;
   deliveryBalancePaise: number;
   followUpAdvancePaise?: number;
+  advancePayment?: ReactNode;
   onAcknowledged: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const acknowledgementKey = `aghanims-delivery-guide-${followUpAdvancePaise > 0 ? "cod-v3" : "v2"}:${orderId}`;
+  const acknowledgementKey = `aghanims-delivery-guide-${followUpAdvancePaise > 0 ? (advancePayment ? "cod-qr-v4" : "cod-v3") : "v2"}:${orderId}`;
   useEffect(() => {
     try {
       const acknowledged = localStorage.getItem(acknowledgementKey) === "read";
@@ -61,7 +63,9 @@ export function DeliveryGuide({
           </h2>
           <p className="mt-1 text-sm text-amber-950">
             {followUpAdvancePaise > 0
-              ? "We’ll call within 1 hour to confirm your COD order and share a QR code for the advance."
+              ? advancePayment
+                ? "Pay your advance online using the UPI QR. The remaining balance is payable on delivery."
+                : "Contact us for advance payment instructions before dispatch."
               : "Read the delivery checks. Record your unboxing or video-call us while unpacking."}
           </p>
         </div>
@@ -70,7 +74,11 @@ export function DeliveryGuide({
             type="button"
             className="min-h-11 shrink-0 rounded bg-primary px-4 py-3 text-sm font-bold text-on-primary"
           >
-            {followUpAdvancePaise > 0 ? "View advance details" : "Read delivery guide"}
+            {followUpAdvancePaise > 0
+              ? advancePayment
+                ? "Pay COD advance"
+                : "View advance details"
+              : "Read delivery guide"}
           </button>
         </DialogTrigger>
       </div>
@@ -84,7 +92,9 @@ export function DeliveryGuide({
           <DialogDescription>
             Order {orderNumber}.{" "}
             {followUpAdvancePaise > 0
-              ? "Please keep your phone available for our confirmation call."
+              ? advancePayment
+                ? "Scan the order-specific UPI QR to pay your advance."
+                : "Contact the store for payment instructions."
               : "Keep this guide handy on delivery day."}
           </DialogDescription>
         </DialogHeader>
@@ -93,13 +103,17 @@ export function DeliveryGuide({
             <CodAdvanceNotice
               advancePaise={followUpAdvancePaise}
               balancePaise={Math.max(0, deliveryBalancePaise - followUpAdvancePaise)}
+              onlinePaymentAvailable={Boolean(advancePayment)}
             />
+            {advancePayment}
             <button
               type="button"
               onClick={() => changeOpen(false)}
               className="min-h-12 rounded bg-orange-600 px-4 py-3 text-sm font-bold text-white"
             >
-              Got it — {formatINR(followUpAdvancePaise)} advance
+              {advancePayment
+                ? "Pay later — view order"
+                : `Got it — ${formatINR(followUpAdvancePaise)} advance`}
             </button>
           </>
         ) : (
