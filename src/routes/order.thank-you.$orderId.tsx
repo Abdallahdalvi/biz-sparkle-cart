@@ -1,4 +1,5 @@
 import { CodAdvanceNotice } from "@/components/CodAdvanceNotice";
+import { CodAdvancePayment } from "@/components/CodAdvancePayment";
 import { recordedCodFee } from "@/lib/cod-follow-up";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
@@ -398,6 +399,14 @@ function OrderThankYou() {
                             )}
                           </div>
                         )}
+                      <CodAdvancePayment
+                        orderId={confirmation.id}
+                        orderNumber={confirmation.orderNumber}
+                        amount={requiredAdvancePaise}
+                        remaining={confirmation.codCollectablePaise}
+                        qrAvailable={confirmation.codAdvanceQrAvailable}
+                        receipt={confirmation.codAdvanceReceipt}
+                      />
                       <AmountRow
                         label="Advance paid"
                         value={formatINR(confirmation.advancePaidPaise)}

@@ -676,11 +676,11 @@ function Checkout() {
                             ? "Secure online payment"
                             : `Instant ${cms.prepaid_discount_type === "flat" ? `₹${cms.prepaid_discount_amount}` : `${cms.prepaid_discount_amount}%`} Discount on Prepaid Orders`}
                     </p>
-                    <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-blue-700">
-                      {capabilities.onlinePaymentProvider === "paydirect"
-                        ? "Final QR may include a discount up to ₹0.99; no automatic store confirmation"
-                        : "Secure checkout powered by Cashfree"}
-                    </p>
+                    {capabilities.onlinePaymentProvider === "cashfree" && (
+                      <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-blue-700">
+                        Secure checkout powered by Cashfree
+                      </p>
+                    )}
                   </div>
                 </label>
               )}

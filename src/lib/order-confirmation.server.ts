@@ -1,4 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  canAccessCodAdvance,
+  canPrepareCodAdvance,
+  verifiedCodReceipt,
+} from "@/lib/cod-advance-qr";
 import type { PublicTrackingResult } from "@/lib/shiprocket.server";
 import { getGoogleCustomerReviewsDeliveryDate } from "@/lib/google-customer-reviews";
 
@@ -16,7 +21,7 @@ export function createOrderReceiptToken(orderId: string) {
     .digest("base64url");
 }
 
-function hasValidReceiptToken(orderId: string, candidate?: string) {
+export function hasValidReceiptToken(orderId: string, candidate?: string) {
   if (!candidate) return false;
   const expected = createOrderReceiptToken(orderId);
   const expectedBuffer = Buffer.from(expected);
@@ -58,7 +63,7 @@ export async function getOrderConfirmationInternal(input: {
   const { data: order, error } = await supabaseAdmin
     .from("orders")
     .select(
-      "id, user_id, order_number, email, phone, shipping_address, status, subtotal_paise, tax_paise, total_paise, cod_advance_paise, advance_paid_paise, cod_collectable_paise, created_at, tracking_url, shiprocket_shipment_id, notes, cashfree_payment_id, order_items(name, qty, unit_price_paise, variant_label, image_url, product_id)",
+      "id, user_id, order_number, email, phone, shipping_address, status, subtotal_paise, tax_paise, total_paise, cod_advance_paise, advance_paid_paise, cod_collectable_paise, created_at, tracking_url, shiprocket_order_id, shiprocket_shipment_id, notes, cashfree_order_id, cashfree_payment_id, order_items(name, qty, unit_price_paise, variant_label, image_url, product_id)",
     )
     .eq("id", input.orderId)
     .maybeSingle();
@@ -78,6 +83,22 @@ export async function getOrderConfirmationInternal(input: {
     throw new Error("This private order confirmation is unavailable in this browser session");
   }
 
+  let isAdmin = false;
+  if (
+    authenticatedUserId &&
+    canPrepareCodAdvance(order) &&
+    canAccessCodAdvance(process.env, true)
+  ) {
+    const { data: role } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", authenticatedUserId)
+      .eq("role", "admin")
+      .maybeSingle();
+    isAdmin = Boolean(role);
+  }
+  const codAdvanceQrAvailable =
+    canPrepareCodAdvance(order) && canAccessCodAdvance(process.env, isAdmin);
   let tracking = trackingFallback(order);
   try {
     const { getPublicTrackingInternal } = await import("@/lib/shiprocket.server");
@@ -113,6 +134,8 @@ export async function getOrderConfirmationInternal(input: {
     totalPaise: Number(order.total_paise) || 0,
     codAdvancePaise: Number(order.cod_advance_paise) || 0,
     advancePaidPaise: Number(order.advance_paid_paise) || 0,
+    codAdvanceQrAvailable,
+    codAdvanceReceipt: verifiedCodReceipt(order),
     codAdvanceAfterConfirmation:
       order.notes === "cod" &&
       order.shipping_address?.cod_advance_collection === "after_confirmation",
