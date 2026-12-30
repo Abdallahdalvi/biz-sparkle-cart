@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { InlinePayDirectQr } from "./InlinePayDirectQr";
+import { checkoutToken, type InlineCheckout } from "@/lib/paydirect-inline";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareCodAdvance } from "@/lib/cod-advance.functions";
@@ -25,6 +27,7 @@ export function CodAdvancePayment({
 }) {
   const prepare = useServerFn(prepareCodAdvance);
   const [busy, setBusy] = useState(false);
+  const [inlineCheckout, setInlineCheckout] = useState<InlineCheckout | null>(null);
   const [error, setError] = useState("");
   async function qr() {
     setBusy(true);
@@ -38,7 +41,12 @@ export function CodAdvancePayment({
           receiptToken: sessionStorage.getItem(orderReceiptStorageKey(orderId)) || undefined,
         },
       });
-      window.location.assign(r.checkoutUrl);
+      setInlineCheckout({
+        orderId,
+        orderNumber,
+        token: checkoutToken(r.checkoutUrl),
+        amountPaise: r.amountPaise,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not open QR. Contact support.");
     } finally {
@@ -112,17 +120,21 @@ export function CodAdvancePayment({
           <p className="text-sm">
             Advance due: <strong>{formatINR(amount)}</strong>
           </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void qr()}
-            className="w-full rounded bg-primary px-4 py-3 text-sm font-bold text-on-primary disabled:opacity-60"
-          >
-            {busy ? "Preparing payment QR…" : "Show UPI payment QR"}
-          </button>
+          {inlineCheckout ? (
+            <InlinePayDirectQr checkout={inlineCheckout} kind="cod" />
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void qr()}
+              className="w-full rounded bg-primary px-4 py-3 text-sm font-bold text-on-primary disabled:opacity-60"
+            >
+              {busy ? "Preparing payment QR…" : "Show UPI payment QR"}
+            </button>
+          )}
           <p className="text-xs text-on-surface-variant">
-            Scan with your UPI app. Return here after paying. The store records the advance after
-            checking the bank credit. Do not pay twice.
+            Scan the QR here and do not pay twice. The store records the advance after checking the
+            bank credit.
           </p>
           <button
             type="button"

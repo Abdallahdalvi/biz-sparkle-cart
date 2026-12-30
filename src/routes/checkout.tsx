@@ -1,3 +1,12 @@
+import { InlinePayDirectQr } from "@/components/InlinePayDirectQr";
+import { checkoutToken, type InlineCheckout } from "@/lib/paydirect-inline";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { CodAdvanceNotice } from "@/components/CodAdvanceNotice";
 import { codAdvanceOverride, codPaymentAmounts } from "@/lib/cod-follow-up";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -129,6 +138,23 @@ function Checkout() {
   const clear = useCart((s) => s.clear);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [inlineCheckout, setInlineCheckout] = useState<InlineCheckout | null>(null);
+  const [inlineOpen, setInlineOpen] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("aghanims-pending-prepaid");
+      if (saved) {
+        const checkout = JSON.parse(saved) as InlineCheckout;
+        if (checkout.orderId && /^[A-Za-z0-9_-]{43}$/.test(checkout.token)) {
+          setInlineCheckout(checkout);
+          setInlineOpen(true);
+        }
+      }
+    } catch {
+      /* Private browsing may disable session storage */
+    }
+  }, []);
+
   const [payMode, setPayMode] = useState<"prepaid" | "cod">(
     capabilities.onlinePaymentProvider === "cashfree" ? "prepaid" : "cod",
   );
@@ -247,7 +273,7 @@ function Checkout() {
     verifyCashfree,
   ]);
 
-  if (items.length === 0) {
+  if (items.length === 0 && !inlineCheckout) {
     return (
       <SiteShell>
         <div className="max-w-xl mx-auto py-32 text-center">
@@ -336,6 +362,34 @@ function Checkout() {
     <SiteShell>
       <section className="px-margin-mobile md:px-margin-desktop max-w-[1280px] mx-auto py-12">
         <h1 className="text-4xl font-bold text-primary mb-6">Checkout</h1>
+        {inlineCheckout && (
+          <>
+            <div className="mb-6 rounded border border-amber-300 bg-amber-50 p-4">
+              <p className="font-bold">Existing order: {inlineCheckout.orderNumber}</p>
+              <p className="text-sm">
+                Reopen your payment QR or check its status before placing another order.
+              </p>
+              <button
+                type="button"
+                onClick={() => setInlineOpen(true)}
+                className="mt-3 rounded bg-primary px-4 py-3 font-bold text-on-primary"
+              >
+                View payment QR
+              </button>
+            </div>
+            <Dialog open={inlineOpen} onOpenChange={setInlineOpen}>
+              <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md overflow-y-auto bg-white">
+                <DialogHeader>
+                  <DialogTitle>Pay securely with UPI</DialogTitle>
+                  <DialogDescription>
+                    Pay your Aghanims order directly from this screen. No external checkout page.
+                  </DialogDescription>
+                </DialogHeader>
+                <InlinePayDirectQr checkout={inlineCheckout} kind="prepaid" />
+              </DialogContent>
+            </Dialog>
+          </>
+        )}
 
         {!canUseOnline && (
           <div className="bg-blue-50 border border-blue-200 p-4 rounded mb-8 flex items-start gap-3 text-xs text-blue-950">
@@ -353,6 +407,10 @@ function Checkout() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (inlineCheckout) {
+              setInlineOpen(true);
+              return;
+            }
             const fd = new FormData(e.currentTarget);
             setBusy(true);
             try {
@@ -414,9 +472,21 @@ function Checkout() {
               rememberOrderReceipt(res.orderId, res.receiptToken);
 
               if ("paydirectCheckoutUrl" in res && res.paydirectCheckoutUrl) {
-                // Keep cart and order pending; the hosted receipt shows whether an alert
-                // arrived, but it cannot authorize fulfillment of this store order.
-                window.location.assign(res.paydirectCheckoutUrl);
+                // Stay at Aghanims and keep the linked unpaid order available on reload.
+                const checkout = {
+                  orderId: res.orderId,
+                  orderNumber: res.orderNumber,
+                  token: checkoutToken(res.paydirectCheckoutUrl),
+                  amountPaise: res.totalPaise,
+                };
+                setInlineCheckout(checkout);
+                setInlineOpen(true);
+                try {
+                  sessionStorage.setItem("aghanims-pending-prepaid", JSON.stringify(checkout));
+                } catch {
+                  /* keep in memory */
+                }
+                setBusy(false);
                 return;
               }
               if (!res.cashfreeRequired) {
@@ -863,7 +933,7 @@ function Checkout() {
               />
             )}
             <button
-              disabled={busy || couponBusy}
+              disabled={busy || couponBusy || Boolean(inlineCheckout)}
               className="w-full bg-primary text-on-primary py-4 font-bold text-sm uppercase tracking-widest hover:opacity-90 disabled:opacity-50 shadow-sm"
             >
               {busy
