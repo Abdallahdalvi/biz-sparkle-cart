@@ -44,6 +44,12 @@ export async function recordAdminCodAdvanceInternal(
     .maybeSingle();
   if (saveError) throw new Error(saveError.message);
   if (!saved) throw new Error("The order changed. Refresh before recording the advance.");
+  // Old bookings were already emailed before this rollout. Only newly deferred
+  // bookings send their new-order email after this atomic verified advance update.
+  if (order.shipping_address?.new_order_notification_deferred === true) {
+    const { notifyAdminAboutActionableOrder } = await import("@/lib/order-notifications.server");
+    await notifyAdminAboutActionableOrder(orderId);
+  }
   return {
     orderId,
     advancePaidPaise: receipt.advance_paid_paise,

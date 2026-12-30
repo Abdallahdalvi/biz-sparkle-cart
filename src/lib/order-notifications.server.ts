@@ -1,3 +1,4 @@
+import { canSendNewOrderNotification } from "@/lib/order-notification-policy";
 import { formatINR } from "@/lib/format";
 import { giftCardHtml, giftCardLines } from "@/lib/gift-card";
 
@@ -20,6 +21,8 @@ interface OrderNotificationRow {
   advance_paid_paise: number;
   cod_collectable_paise: number;
   notes?: string | null;
+  cashfree_payment_id?: string | null;
+  razorpay_payment_id?: string | null;
   status: string;
   created_at: string;
   order_items?: OrderNotificationItem[] | null;
@@ -42,7 +45,7 @@ function adminOrderUrl(orderId: string) {
   return `${origin}/admin/orders?order=${encodeURIComponent(orderId)}`;
 }
 
-function buildOrderMessage(order: OrderNotificationRow) {
+function buildOrderMessage(order: OrderNotificationRow, bankVerifiedPayDirect = false) {
   const address = order.shipping_address || {};
   const customerName =
     `${textValue(address.first_name)} ${textValue(address.last_name)}`.trim() || "Customer";
@@ -53,14 +56,12 @@ function buildOrderMessage(order: OrderNotificationRow) {
       )}`,
   );
   const paymentLine =
-    order.notes === "cod" &&
-    order.cod_advance_paise > order.advance_paid_paise &&
-    address.cod_advance_collection === "after_confirmation"
-      ? `COD confirmed: contact within 1 hour to arrange ${formatINR(order.cod_advance_paise - order.advance_paid_paise)} advance. ₹0 collected at checkout.`
-      : order.notes === "cod"
-        ? `COD: ${formatINR(order.advance_paid_paise)} advance paid, ${formatINR(
-            order.cod_collectable_paise,
-          )} to collect`
+    order.notes === "cod"
+      ? `COD: ${formatINR(order.advance_paid_paise)} advance paid, ${formatINR(
+          order.cod_collectable_paise,
+        )} to collect`
+      : bankVerifiedPayDirect
+        ? `Prepaid: ${formatINR(order.total_paise)} bank credit verified in PayDirect pilot. Store review required before dispatch.`
         : `Prepaid: ${formatINR(order.total_paise)} paid online`;
   const deliveryLine = [
     textValue(address.line1),
@@ -122,6 +123,7 @@ async function sendResendEmail(order: OrderNotificationRow, text: string, html: 
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": `new-order-${order.id}`,
     },
     body: JSON.stringify({
       from,
@@ -162,26 +164,32 @@ async function sendGenericWebhook(order: OrderNotificationRow, text: string) {
   return true;
 }
 
-export async function notifyAdminAboutActionableOrder(orderId: string) {
+export async function notifyAdminAboutActionableOrder(
+  orderId: string,
+  bankVerifiedPayDirect = false,
+) {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order, error } = await supabaseAdmin
       .from("orders")
       .select(
-        "id, order_number, email, phone, shipping_address, subtotal_paise, total_paise, cod_advance_paise, advance_paid_paise, cod_collectable_paise, notes, status, created_at, order_items(name, qty, unit_price_paise, variant_label)",
+        "id, order_number, email, phone, shipping_address, subtotal_paise, total_paise, cod_advance_paise, advance_paid_paise, cod_collectable_paise, notes, status, cashfree_payment_id, razorpay_payment_id, created_at, order_items(name, qty, unit_price_paise, variant_label)",
       )
       .eq("id", orderId)
       .single();
     if (error || !order) throw new Error(error?.message || "Order not found");
 
     const typedOrder = order as OrderNotificationRow;
-    const { text, html } = buildOrderMessage(typedOrder);
+    if (!canSendNewOrderNotification(typedOrder, bankVerifiedPayDirect)) return false;
+    const { text, html } = buildOrderMessage(typedOrder, bankVerifiedPayDirect);
     const emailSent = await sendResendEmail(typedOrder, text, html);
     const webhookSent = await sendGenericWebhook(typedOrder, text);
     if (!emailSent && !webhookSent) {
       console.info("[order notification] skipped; no notification env vars configured");
     }
+    return emailSent || webhookSent;
   } catch (error) {
     console.error("[order notification]", error);
+    return false;
   }
 }

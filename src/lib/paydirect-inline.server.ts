@@ -13,7 +13,7 @@ export async function readInlinePayment(input: {
   const { data: order, error } = await supabaseAdmin
     .from("orders")
     .select(
-      "id,user_id,status,notes,total_paise,cod_advance_paise,advance_paid_paise,cod_collectable_paise,shipping_address,cashfree_order_id,shiprocket_order_id,shiprocket_shipment_id",
+      "id,user_id,updated_at,status,notes,total_paise,cod_advance_paise,advance_paid_paise,cod_collectable_paise,shipping_address,cashfree_order_id,shiprocket_order_id,shiprocket_shipment_id",
     )
     .eq("id", input.orderId)
     .maybeSingle();
@@ -51,5 +51,30 @@ export async function readInlinePayment(input: {
     signal: AbortSignal.timeout(10000),
   });
   if (!r.ok) throw new Error("Unable to check payment. Do not pay again if already paid.");
-  return validateInlineStatus(await r.json(), linked.id, amount);
+  const status = validateInlineStatus(await r.json(), linked.id, amount);
+  // Never use a candidate alert to notify or mark a prepaid order paid.
+  // The provider's bank_verified state is set by the merchant after checking
+  // the bank record. The order remains a private pending pilot.
+  if (
+    !cod &&
+    status.state === "bank_verified" &&
+    !order.shipping_address?.paydirect_verified_notice
+  ) {
+    const notice = { payment_id: linked.id, amount_paise: amount, at: new Date().toISOString() };
+    const { data: claimed } = await supabaseAdmin
+      .from("orders")
+      .update({
+        shipping_address: { ...order.shipping_address, paydirect_verified_notice: notice },
+      })
+      .eq("id", order.id)
+      .eq("updated_at", order.updated_at)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (claimed) {
+      const { notifyAdminAboutActionableOrder } = await import("./order-notifications.server");
+      await notifyAdminAboutActionableOrder(order.id, true);
+    }
+  }
+  return status;
 }

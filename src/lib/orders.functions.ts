@@ -430,7 +430,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
             : {}),
           ...(untracked ? { stock_tracking_disabled: true } : {}),
           ...(data.payMode === "cod" && followUpAdvancePaise > 0
-            ? { cod_advance_collection: "after_confirmation", cod_fee_paise: amounts.codFeePaise }
+            ? {
+                cod_advance_collection: "after_confirmation",
+                cod_fee_paise: amounts.codFeePaise,
+                new_order_notification_deferred: true,
+              }
             : {}),
           ...(couponRecord
             ? {
@@ -527,9 +531,11 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         }
       }
 
-      void import("@/lib/order-notifications.server").then(({ notifyAdminAboutActionableOrder }) =>
-        notifyAdminAboutActionableOrder(order.id),
-      );
+      if (data.payMode !== "cod" || codAdvancePaise + followUpAdvancePaise === 0) {
+        void import("@/lib/order-notifications.server").then(
+          ({ notifyAdminAboutActionableOrder }) => notifyAdminAboutActionableOrder(order.id),
+        );
+      }
       const { sendMetaPurchaseEvent } = await import("@/lib/meta-conversions.server");
       await sendMetaPurchaseEvent(order.id, data.marketingConsent, metaAttribution);
 
@@ -582,7 +588,8 @@ export const createSecureOrder = createServerFn({ method: "POST" })
         .eq("status", "pending")
         .select("id")
         .maybeSingle();
-      if (linkError || !linked) throw new Error("Unable to link this pending payment. Contact the store.");
+      if (linkError || !linked)
+        throw new Error("Unable to link this pending payment. Contact the store.");
       return {
         ok: true,
         orderId: order.id,
